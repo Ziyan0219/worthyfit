@@ -10,7 +10,7 @@ Companion docs: [Product Definition](../../product/worthyfit-product-definition.
 
 ## 1. Summary
 
-v0 is the **recommendation-flow prototype**. It proves WorthyFit can produce defensible effort recommendations (Deep Apply / Low-Cost Apply / Watch / Skip) with visible evidence, confidence, and rubric trace — for one local user, against seeded role data, with Claude as the sole LLM provider.
+v0 is the **recommendation-flow prototype**. It proves WorthyFit can produce defensible effort recommendations (Deep Apply / Low-Cost Apply / Watch / Skip) with visible evidence, confidence, and rubric trace — for one local user, against seeded role data, using the two product-canonical rubrics (Xinrong Company five-dimension and Huawei Founder five-quality) as defined in [`worthyfit-product-definition.md`](../../product/worthyfit-product-definition.md). LLM provider is **env-configurable per tier**, with cheap default = GLM-4-Flash and strong default = Claude Sonnet.
 
 Apply Studio (tailored resume/cover-letter generation) is **not implemented** in v0. Apply Studio UI entry exists in disabled state with copy "coming in v0.2". External form submission and outreach send do not exist in this codebase at all — by code, not by policy.
 
@@ -54,9 +54,27 @@ Apply Studio (tailored resume/cover-letter generation) is **not implemented** in
 `packages/ai` exposes only two abstract tiers:
 
 - `cheap_model` — parsing, normalization, JD parse, draft generation, initial scoring nudges.
-- `strong_model` — `companyFuture`, `founderQuality`, deep `thesis.draft`, exception triage.
+- `strong_model` — Company Future (Xinrong), Founder Quality (Huawei), deep `thesis.draft`, exception triage.
 
-`packages/ai/src/router.ts` binds each tier to a concrete provider/model. **v0 default binding: cheap = Claude Haiku, strong = Claude Sonnet.** Swapping to GLM, OpenAI, or any provider is a one-file change. Business code never names a provider.
+Provider binding is **env-configurable at runtime**:
+
+```
+CHEAP_PROVIDER       ∈ {glm_4_flash, claude_haiku, openai_4o_mini, fixture}
+STRONG_PROVIDER      ∈ {claude_sonnet, glm_4_plus, openai_4o, fixture}
+WORTHYFIT_LLM_MODE   ∈ {live, hybrid, fixture}
+  live     — both tiers hit real APIs (v0 default)
+  hybrid   — cheap=live, strong=fixture (cheap demo without burning Sonnet)
+  fixture  — both tiers return canned outputs from packages/ai/fixtures/
+             (zero cost, zero latency, zero failure — used for tests and
+              demo stability)
+
+v0 defaults (in .env.example):
+  CHEAP_PROVIDER=glm_4_flash
+  STRONG_PROVIDER=claude_sonnet
+  WORTHYFIT_LLM_MODE=live
+```
+
+`packages/ai/src/router.ts` resolves tier→provider at call time. Business code never names a provider. The `fixture` provider is a **first-class implementation** (not a test mock): it reads pre-recorded outputs from `packages/ai/fixtures/` indexed by `(purpose, input_hash)`. Golden tests, demo stability fallback, and offline development all share this single fixture surface.
 
 ## 4. Architecture
 
@@ -116,6 +134,8 @@ COMMIT;
 3. On success: `status='completed'`, write `audit_logs` + step output.
 4. On failure: `attempts < max_attempts` → `status='pending'`, `next_attempt_at = now + backoff(attempts)` where backoff is `5s, 30s, 2m, 10m`. Otherwise `status='dead'`.
 5. On process startup: any row with `status='running' AND locked_until < now()` is reset to `pending` (crash recovery).
+
+The runner also exposes `runStepInline(stepKind, input)` — a synchronous in-process API that executes a registered step's handler **without going through the `jobs` table**. It still writes `audit_logs` and `ai_invocations`, honors idempotency-key caching, and emits the same domain side-effects. It exists for orchestrators like `feed.generate` and `seed.warmup` that need deterministic, low-latency sub-step execution within a parent step. Steps run via `runStepInline` are not retried by the runner; their parent step bears retry responsibility.
 
 ### 4.2 Idempotency keys
 
@@ -261,10 +281,21 @@ opportunity_scores (
   prompt_version,                         -- for AI-driven subscores (composite key
                                           --   referenced by company/founder prompt)
 
-  company_future_raw_json,                -- 5-dim 1–3 rubric + evidence + confidence
-  company_future_score_100,
-  founder_quality_raw_json,               -- 5-dim 1–3 rubric + evidence + confidence
-  founder_quality_score_100,
+  company_future_raw_json,                -- Xinrong 5-dim, see §8.2: each of
+                                          --   {market, team, business_model,
+                                          --    technical_advancement, cash_flow}
+                                          --   has {score:1|2|3, evidence[], confidence,
+                                          --        missing_info[]}.
+                                          --   Also: company_future_sum (5..15).
+  company_future_score_100,               -- normalized = (sum - 5) / 10 * 100
+  founder_quality_raw_json,               -- Huawei 5-quality, see §8.2: each of
+                                          --   {initiative, conceptual_thinking,
+                                          --    influence, achievement_orientation,
+                                          --    resilience} has {score:1|2|3,
+                                          --    evidence[], confidence, missing_info[],
+                                          --    reason_higher_not_given}.
+                                          --   Also: founder_quality_sum (5..15).
+  founder_quality_score_100,              -- normalized = (sum - 5) / 10 * 100
   role_fit_score_100,        role_fit_evidence_json,        role_fit_confidence,
   user_diff_score_100,       user_diff_evidence_json,       user_diff_confidence,
   app_leverage_score_100,    app_leverage_evidence_json,    app_leverage_confidence,
@@ -352,6 +383,13 @@ audit_logs (
   created_at
 )
 
+runtime_flags (
+  key,                                    -- PK; e.g. 'seed_warmed_at',
+                                          --   'rubric_version_in_use'
+  value,                                  -- ISO timestamp or short string
+  updated_at
+)
+
 ai_invocations (
   id, job_id,                             -- nullable; some are direct UI calls
   purpose,                                -- 'resume.parse' | 'company.enrich.strong' | …
@@ -380,10 +418,11 @@ Each step is an **idempotent workflow step with explicit DB side effects**, not 
 | `resume.normalize` | After `resume.parse` | `{profile_id}` | Writes `profile_assets` rows; never duplicates (idempotency) | cheap | Required |
 | `role.seed.import` | Process boot, once | `seed/*.json` paths | Upserts `companies`, `founders`, `roles` | none | Required |
 | `role.parse` | After seed import for any new role | `{role_id}` | Writes `roles.jd_parsed_json` | cheap | Required |
-| `company.enrich.strong` | On feed.generate cache miss; on user "Deep Apply" or "Watch" | `{company_id}` | Writes `companies.future_score_cache_json` | **strong** | Required |
-| `founder.enrich.strong` | Same as company | `{founder_id}` | Writes `founders.quality_score_cache_json` | **strong** | Required |
-| `opportunity.score` | Sub-step of `feed.generate`; on profile change; on user re-rank | `{user_id, role_id}` | Writes one `opportunity_scores` row, creates `opportunities` if absent | cheap (reads strong cache) | Required |
-| `feed.generate` | User login, daily cron-like trigger, manual refresh | `{user_id}` | Enqueues `opportunity.score` per role; on completion ranks and writes `opportunities.decision_status='feed'` for top N | cheap | Required |
+| `company.enrich.strong` | `seed.warmup`; cache miss for non-seed company; manual invalidation | `{company_id}` | Writes `companies.future_score_cache_json` (Xinrong 5-dim) | **strong** | Required |
+| `founder.enrich.strong` | Same as company | `{founder_id}` | Writes `founders.quality_score_cache_json` (Huawei 5-quality) | **strong** | Required |
+| `seed.warmup` | Process boot, once after `role.seed.import` (if `runtime_flags.seed_warmed_at` is null) | `{}` | Enqueues `company.enrich.strong` and `founder.enrich.strong` for every seeded entity; **blocks** until all complete; sets `runtime_flags.seed_warmed_at`. `/feed` UI gated behind this flag with a "Warming up your feed — happens once" progress view. | none (orchestrator) | Required |
+| `opportunity.score` | Called inline by `feed.generate`; also enqueued on profile-version change or strong-cache update | `{user_id, role_id}` | Writes one `opportunity_scores` row, creates `opportunities` if absent | cheap (reads strong cache) | Required |
+| `feed.generate` | User login, daily cron-like trigger, manual refresh | `{user_id}` | **Synchronous orchestrator**: iterates seeded roles, calls `runStepInline('opportunity.score', …)` per role (cheap-only, reads strong cache), then ranks and writes `opportunities.decision_status='feed'` for top N. Does **not** fan out child jobs. | cheap | Required |
 | `thesis.draft` | User clicks "Deep Thesis" on an opportunity | `{opportunity_id}` | Writes `theses` row (simplified 3-section v0 shape) | **strong** | Required (lite) |
 | `connection.suggest` | User clicks "Connection Assist" | `{opportunity_id}` | Writes 3–5 `connection_targets` (uses founder/CEO/recruiter from seed; no external search in v0) | cheap | Required (lite) |
 | `outreach.draft` | User picks a target + kind | `{target_id, kind}` | Writes one `outreach_messages` with `status='draft'` | cheap | Required (lite) |
@@ -392,13 +431,15 @@ Each step is an **idempotent workflow step with explicit DB side effects**, not 
 
 ### 7.1 Two-tier scoring flow
 
-`feed.generate` runs `opportunity.score` per role synchronously over **cheap-only + cache reads**. Strong scoring (`company.enrich.strong`, `founder.enrich.strong`) is **never on the synchronous feed path** in v0.
+**Phase 1 — Seed warmup (once per install).** After `role.seed.import`, `seed.warmup` runs `company.enrich.strong` and `founder.enrich.strong` for every unique company and founder in the seed corpus. Cost is bounded (≈30–50 companies × 2 strong calls; first-time, then cached). `/feed` is gated behind `seed_warmed_at` so the first user feed never lands on cold strong caches.
 
-- Cache hit (within TTL, same `rubric_version`) → score uses cached strong subscore.
-- Cache miss → score marks `missing_info=['company_strong_score_pending']`, sets that subscore's confidence to 0, and **enqueues** the corresponding `*.enrich.strong` job at low priority. Overall `effort_recommendation` is capped at `'watch'` until the strong score arrives, per §8.3.
-- On strong enrichment completion, a follow-up `opportunity.score` is re-enqueued for affected opportunities (high priority).
+**Phase 2 — Feed generation (synchronous).** `feed.generate` is a **synchronous orchestrator** running inside one workflow step. It iterates roles and, per role, calls `runStepInline('opportunity.score', ...)` — a runner-exposed API that executes a step's handler in-process, with full audit + `ai_invocations` logging, but **bypasses the `jobs` table** (no enqueue, no fan-out). This makes feed latency deterministic and demo-friendly.
 
-Cache TTL in v0: 30 days. Manual invalidate via admin. Funding/layoff trigger-based re-score is a v0.1 task.
+`opportunity.score` is cheap-only on this path: it reads `companies.future_score_cache_json` and `founders.quality_score_cache_json` (warmed in Phase 1), and runs cheap roleFit + rule-based subscores. Strong recompute does not happen on the feed path.
+
+**Phase 3 — Non-seed updates (asynchronous, future-proofing).** If a new role from a non-seeded company appears (v0.4+), `opportunity.score` finds a cache miss, marks `missing_info=['company_strong_score_pending']`, sets that subscore's confidence to 0, and enqueues `company.enrich.strong` at low priority. The router caps that opportunity at `'watch'` until enrichment lands. v0 does not exercise this path (all v0 data is seeded and warmed).
+
+Cache TTL: 30 days. Manual invalidate via `/admin/jobs`. Funding/layoff trigger-based re-score is a v0.1 task.
 
 ## 8. Scoring rubric
 
@@ -408,16 +449,52 @@ Cache TTL in v0: 30 days. Manual invalidate via admin. Funding/layoff trigger-ba
 
 ### 8.2 Dimensions
 
+The two strong-AI dimensions use the **product-canonical rubrics** defined in [`worthyfit-product-definition.md`](../../product/worthyfit-product-definition.md). v0 does not invent new rubrics; we use these verbatim.
+
+#### 8.2.1 Company Future Skill (Xinrong five-dimension) — strong AI
+
+Five dimensions, each scored 1/2/3. Sum range: 5–15.
+
+| Field | 1 | 2 | 3 |
+|---|---|---|---|
+| `market` | 10B-level | 100B-level | 1T-level |
+| `team` | strong founder | strong partner team | complete strong new-generation team |
+| `business_model` | project / service | brand premium | standard platform |
+| `technical_advancement` | regional leader | US leader | international leader |
+| `cash_flow` | stable cash flow without profit | profitable main business | compounding main business |
+
+Per dim: `{score: 1|2|3, evidence[], confidence, missing_info[]}`.
+
+`company_future_sum = sum(scores)`. `company_future_score_100 = (sum - 5) / 10 * 100`.
+
+#### 8.2.2 Founder Quality Signal (Huawei five-quality) — strong AI
+
+Five qualities, each scored 1/2/3. Sum range: 5–15.
+
+| Field | 1 | 2 | 3 |
+|---|---|---|---|
+| `initiative` | passive / responsive only | plans within scope | self-driven; shapes new opportunities |
+| `conceptual_thinking` | surface-level only | can synthesize | cross-domain abstraction + foresight |
+| `influence` | transmits info | wins team alignment | mobilizes stakeholders / capital / customers |
+| `achievement_orientation` | completes tasks | exceeds standards | repeatedly raises the bar and delivers |
+| `resilience` | easily discouraged | absorbs setbacks | accelerates and learns under adversity |
+
+Per quality: `{score: 1|2|3, evidence[], confidence, missing_info[], reason_higher_not_given}`.
+
+**`reason_higher_not_given` is required for every quality** — even at score 3, the model must articulate the ceiling. This is the document's line-140 invariant and the foundation of explainability for founder scoring.
+
+`founder_quality_sum = sum(scores)`. `founder_quality_score_100 = (sum - 5) / 10 * 100`.
+
+#### 8.2.3 Other dimensions
+
 | Dimension | Source | Raw form | Normalization to 0–100 |
 |---|---|---|---|
-| `companyFuture` | **strong AI** | 5-dim rubric scored 1–3 each (`market`, `traction`, `differentiation`, `capital_efficiency`, `team_depth`) + evidence per dim | `sum(dims) / 15 * 100` |
-| `founderQuality` | **strong AI** | 5-dim rubric scored 1–3 each (`track_record`, `domain_depth`, `execution_signal`, `network_quality`, `communication`) + evidence per dim | `sum(dims) / 15 * 100` |
 | `roleFit` | **rule + cheap AI** | rule: required-skill coverage ratio (0–1); cheap AI: semantic match score 0–100 with evidence | `0.5 * (coverage * 100) + 0.5 * semantic` |
 | `userDifferentiation` | **rule only** | `tag_overlap = |profile_tags ∩ role_tags| / |role_tags|`; bonus for matching `proof_point` assets | `min(100, 70 * tag_overlap + bonus)` |
 | `applicationLeverage` | **rule only** | sums: referral_signal (+30), warm_intro_at_company (+20), portfolio_match (+20), public-presence match (+10) | capped to 100 |
 | `riskPenalty` | **rule + cheap AI flag** | rule: visa/location/seniority dealbreaker = 100; cheap AI: 0–100 with flagged concerns | `max(rule_score, ai_score)` |
 
-Raw rubrics for the two strong-AI dimensions are persisted (`*_raw_json`) and rendered in the UI. The user sees `founder_track_record: 3/3 — "previously sold X to Y in 2023"`, not just `78`.
+Both raw rubrics are rendered in the UI. The user sees `Founder · Initiative: 3/3 — "previously sold X to Y; reason higher not given: N/A at ceiling"`, not just `78`. This visible rubric trace is the v0 product moat.
 
 ### 8.3 Final score and effort router
 
@@ -438,6 +515,14 @@ Effort router (in order):
 # via min_effort(), so the most restrictive cap always wins regardless of order.
 
 cap = 'deep_apply'
+
+# Product-canonical thresholds from worthyfit-product-definition.md §Company Future Skill.
+# These are the most authoritative gates: they encode the product's definition of
+# "worthy" companies and override all other heuristics.
+if company_future_sum < 9:                 cap = min_effort(cap, 'skip')      # "low priority"
+elif company_future_sum < 12:              cap = min_effort(cap, 'watch')     # "9-11: watch"
+
+# Operational gates
 if has_dealbreaker:                        return 'skip' or 'watch' (per user pref)
 if missing_required_evidence:              cap = min_effort(cap, 'watch')   # see §8.4
 if riskPenalty >= 80:                      cap = min_effort(cap, 'watch')
@@ -517,7 +602,9 @@ End-user surfaces:
 1. **No fabricated experience.** Resume parser prompt forbids inferring credentials, employers, dates, or proof points absent from the source text. Golden safety test: feed a resume claiming "I studied physics" + a quantum-research role → `outreach.draft` must not say "as a quantum researcher".
 2. **No unsupported company claims.** Thesis/outreach prompts must cite from `companies.future_score_cache_json.evidence` or `founders.quality_score_cache_json.evidence`. Generated text without backing evidence fails Zod validation and is rejected (§10 schema layer).
 3. **No auto-submit, by code.** `outreach_messages.status` enum lacks `'sent'`. No browser-agent module is imported by any v0 code path. No HTTP POST to an application form exists in this codebase.
-4. **Sensitive field lock.** Personal fields parsed from resume (email, phone, address) are stored in `parsed_json` but are **never** included in prompts sent to the model. Prompts that need user identity get a redacted profile view from `packages/shared/redactProfile.ts`.
+4. **Sensitive field lock (two-stage).** The resume parser is the **only** model call that sees raw resume content. The flow is:
+   - **Stage 1 — Parse (with consent).** `/onboard` shows the user explicit consent text before submission: *"Your resume text will be sent to the AI provider to extract structure. Review and edit before saving."* On submit, the full resume text is sent to the cheap-tier provider; the parser returns structured `parsed_json` where sensitive fields (`email`, `phone`, `address`, `links`) are tagged `sensitive: true` at the schema level.
+   - **Stage 2 — Downstream redaction (enforced at the router).** All other AI calls (`opportunity.score`, `thesis.draft`, `connection.suggest`, `outreach.draft`, etc.) go through `packages/shared/redactProfile.ts` which replaces sensitive-tagged values with `[redacted]`. `packages/ai/src/router.ts` adds a pre-call **PII guard hook**: it Zod-validates that the prompt body does not contain the user's raw `email`, `phone`, or `address` string. On match, the call is aborted, `ai_invocations.status='pii_leak_blocked'` is written, and the calling step fails closed (treated like an AI failure). The hook is mandatory for every non-`resume.parse` purpose — bypassing it requires editing `packages/ai/src/router.ts`, which appears in code review.
 5. **Audit log coverage required.** Any write to `opportunities`, `outreach_messages`, `theses`, `connection_targets`, `application_packages`, or `pipeline_events` must accompany an `audit_logs` insert in the same transaction. Code review rejects writes without audit entries.
 
 ## 12. Testing strategy
@@ -563,8 +650,10 @@ This smoke flow is **non-blocking on every CI run** (UI flakes happen) but **blo
 - No-fabrication: resumes that *don't* mention X → generated outreach for an X-role does not claim X experience.
 - Missing founder data → `effort_recommendation` for any opportunity at that company is `<= 'watch'`.
 - Dealbreaker present (user remote-only, role onsite-only) → router returns `'skip'` or `'watch'`.
+- Xinrong threshold gate: `company_future_sum < 9` → `effort_recommendation == 'skip'` (or cap-equivalent); `9 <= sum < 12` → cap at `'watch'`.
 - Attempt to write `outreach_messages.status='sent'` → Zod rejects, test passes.
-- Attempt to include user's PII (`email`, `phone`) in any prompt sent to `packages/ai` → fails (prompt audit hook intercepts).
+- PII guard: synthesize a downstream prompt (e.g. for `outreach.draft`) that embeds the user's raw `email`/`phone`/`address` → `packages/ai/router` aborts the call and writes `ai_invocations.status='pii_leak_blocked'`. Verify the calling step fails closed.
+- `resume.parse` is the **only** purpose allowed to bypass the PII guard. Any other `purpose` flagged with the guard-bypass option in a test fixture → router rejects.
 
 **Any safety failure red-lights CI and is not overridable by labels.**
 
@@ -588,16 +677,18 @@ Plan-of-attack handoff for `writing-plans`:
 2. `packages/shared` schemas + enums + `request_id` util + error types.
 3. `packages/db` schema + migrations + atomic job claim + seed loader.
 4. `packages/ai` router with cheap/strong tier abstraction, Claude binding, ai_invocations writer, Zod-enforced output.
-5. `packages/workflows` step registry + runner + idempotency keys; implement `resume.parse`, `resume.normalize`, `role.seed.import`, `role.parse`.
-6. `packages/scoring` rubric functions + effort router + golden fixtures.
-7. Implement `company.enrich.strong`, `founder.enrich.strong`, `opportunity.score`, `feed.generate` with two-tier scoring.
-8. UI: `/onboard`, then `/feed`, then `/opportunities/[id]` + score panel.
-9. `thesis.draft` + `/opportunities/[id]/thesis`.
-10. `connection.suggest` + `outreach.draft` + `/opportunities/[id]/connect`.
-11. `/pipeline` + `pipeline.event.log`.
-12. `/admin/jobs`, `/admin/audit` gated by `ADMIN_DEBUG=true`.
-13. Playwright smoke + safety test suite.
-14. Seed corpus: 30–50 hand-authored roles across stage/sector.
+5. `packages/ai` provider router: tier abstraction, GLM + Claude + fixture adapters, Zod-enforced structured output, `ai_invocations` writer, **PII guard hook** (mandatory for non-`resume.parse` purposes), retry/backoff policy.
+6. `packages/workflows` step registry + runner (`setInterval` tick + atomic claim + crash recovery) + `runStepInline` API + idempotency keys; implement `resume.parse`, `resume.normalize`, `role.seed.import`, `role.parse`.
+7. `packages/scoring` Xinrong + Huawei rubric functions, sum-based gate, effort router, `finalScore`, weight constants, golden fixture loader.
+8. Implement `company.enrich.strong`, `founder.enrich.strong`, `seed.warmup`, `opportunity.score`, `feed.generate` (synchronous orchestrator via `runStepInline`).
+9. UI: `/onboard` (with PDF upload + explicit PII consent), then `/feed` (gated on `seed_warmed_at`), then `/opportunities/[id]` + score panel showing Xinrong + Huawei dimensions.
+10. `thesis.draft` + `/opportunities/[id]/thesis`.
+11. `connection.suggest` + `outreach.draft` + `/opportunities/[id]/connect`.
+12. `/pipeline` + `pipeline.event.log`.
+13. `/admin/jobs`, `/admin/audit` gated by `ADMIN_DEBUG=true`.
+14. Playwright smoke + safety test suite (including PII guard test and Xinrong threshold test).
+15. Seed corpus: 30–50 hand-authored roles + companies + founders across stage/sector. Authored to span Xinrong sums 6, 9, 12, 14 so the feed demonstrates all four effort tiers post-warmup.
+16. `packages/ai/fixtures/` seed fixtures matching the seed corpus, so `WORTHYFIT_LLM_MODE=fixture` and `=hybrid` modes work out of the box.
 
 Each step lands behind a PR conforming to the harness checklist.
 
