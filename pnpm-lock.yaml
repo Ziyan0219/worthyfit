@@ -21,8 +21,75 @@ importers:
         specifier: 2.1.1
         version: 2.1.1(@types/node@20.16.10)
 
+  packages/ai:
+    dependencies:
+      '@worthyfit/db':
+        specifier: workspace:*
+        version: link:../db
+      '@worthyfit/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: 3.23.8
+        version: 3.23.8
+    devDependencies:
+      typescript:
+        specifier: 5.5.4
+        version: 5.5.4
+      vitest:
+        specifier: 2.1.1
+        version: 2.1.1(@types/node@20.16.10)
+
+  packages/db:
+    dependencies:
+      '@worthyfit/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: 3.23.8
+        version: 3.23.8
+    devDependencies:
+      typescript:
+        specifier: 5.5.4
+        version: 5.5.4
+      vitest:
+        specifier: 2.1.1
+        version: 2.1.1(@types/node@20.16.10)
+
+  packages/scoring:
+    dependencies:
+      '@worthyfit/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: 3.23.8
+        version: 3.23.8
+    devDependencies:
+      typescript:
+        specifier: 5.5.4
+        version: 5.5.4
+      vitest:
+        specifier: 2.1.1
+        version: 2.1.1(@types/node@20.16.10)
+
   packages/shared:
     dependencies:
+      zod:
+        specifier: 3.23.8
+        version: 3.23.8
+    devDependencies:
+      typescript:
+        specifier: 5.5.4
+        version: 5.5.4
+      vitest:
+        specifier: 2.1.1
+        version: 2.1.1(@types/node@20.16.10)
+
+  packages/workflows:
+    dependencies:
+      '@worthyfit/shared':
+        specifier: workspace:*
+        version: link:../shared
       zod:
         specifier: 3.23.8
         version: 3.23.8
