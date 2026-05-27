@@ -1,0 +1,30 @@
+{
+  "name": "@worthyfit/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "echo 'unit tests live in packages/'",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "15.0.0",
+    "react": "19.0.0-rc-66855b96-20241106",
+    "react-dom": "19.0.0-rc-66855b96-20241106",
+    "@worthyfit/shared": "workspace:*",
+    "@worthyfit/db": "workspace:*",
+    "@worthyfit/ai": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "5.5.4",
+    "@types/node": "20.16.10",
+    "@types/react": "18.3.10",
+    "@types/react-dom": "18.3.0",
+    "@playwright/test": "1.47.2"
+  }
+}
