@@ -3,3 +3,4 @@ export * from "./version.js";
 export * from "./weights.js";
 export * from "./strong_subscores.js";
 export * from "./rule_subscores.js";
+export * from "./final_score.js";
