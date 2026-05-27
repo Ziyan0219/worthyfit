@@ -5,3 +5,4 @@ export { FixtureProvider } from "./providers/fixture.js";
 export { ClaudeProvider } from "./providers/claude.js";
 export { GlmProvider } from "./providers/glm.js";
 export { Router } from "./router.js";
+export { createRouterFromEnv } from "./router_factory.js";
