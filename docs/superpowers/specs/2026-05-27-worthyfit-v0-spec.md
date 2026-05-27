@@ -587,7 +587,7 @@ Three layers:
 | Layer | Failure mode | Handling |
 |---|---|---|
 | Workflow runner | Step handler throws | Persist `last_error`, increment `attempts`, schedule with exponential backoff (5s, 30s, 2m, 10m); past `max_attempts` → `status='dead'`, audit log entry, surfaced in `/admin/jobs` |
-| AI invocation | Anthropic API failure / timeout / rate limit | `ai_invocations.status` set to one of `api_failed`, `rate_limited`, `timeout`; internal retry once; on second failure caller receives `null` — **never a fabricated value**. The calling scoring/thesis path treats this as "evidence absent" |
+| AI invocation | Provider API failure / timeout / rate limit (any provider: GLM, Claude, OpenAI, fixture) | `ai_invocations.status` set to one of `api_failed`, `rate_limited`, `timeout`; internal retry once (router-level, provider-agnostic); on second failure caller receives `null` — **never a fabricated value**. The calling scoring/thesis path treats this as "evidence absent" |
 | Schema validation | Zod parse fails on model output | Raw output stored in `ai_invocations.output_json` with `status='schema_invalid'` and `error_field` populated; **business tables are not written**; calling path treats this as AI failure |
 
 End-user surfaces:
@@ -676,19 +676,18 @@ Plan-of-attack handoff for `writing-plans`:
 1. Repo scaffold: monorepo (pnpm workspaces), Next.js app, packages, Drizzle SQLite, Zod, Vitest, Playwright.
 2. `packages/shared` schemas + enums + `request_id` util + error types.
 3. `packages/db` schema + migrations + atomic job claim + seed loader.
-4. `packages/ai` router with cheap/strong tier abstraction, Claude binding, ai_invocations writer, Zod-enforced output.
-5. `packages/ai` provider router: tier abstraction, GLM + Claude + fixture adapters, Zod-enforced structured output, `ai_invocations` writer, **PII guard hook** (mandatory for non-`resume.parse` purposes), retry/backoff policy.
-6. `packages/workflows` step registry + runner (`setInterval` tick + atomic claim + crash recovery) + `runStepInline` API + idempotency keys; implement `resume.parse`, `resume.normalize`, `role.seed.import`, `role.parse`.
-7. `packages/scoring` Xinrong + Huawei rubric functions, sum-based gate, effort router, `finalScore`, weight constants, golden fixture loader.
-8. Implement `company.enrich.strong`, `founder.enrich.strong`, `seed.warmup`, `opportunity.score`, `feed.generate` (synchronous orchestrator via `runStepInline`).
-9. UI: `/onboard` (with PDF upload + explicit PII consent), then `/feed` (gated on `seed_warmed_at`), then `/opportunities/[id]` + score panel showing Xinrong + Huawei dimensions.
-10. `thesis.draft` + `/opportunities/[id]/thesis`.
-11. `connection.suggest` + `outreach.draft` + `/opportunities/[id]/connect`.
-12. `/pipeline` + `pipeline.event.log`.
-13. `/admin/jobs`, `/admin/audit` gated by `ADMIN_DEBUG=true`.
-14. Playwright smoke + safety test suite (including PII guard test and Xinrong threshold test).
-15. Seed corpus: 30–50 hand-authored roles + companies + founders across stage/sector. Authored to span Xinrong sums 6, 9, 12, 14 so the feed demonstrates all four effort tiers post-warmup.
-16. `packages/ai/fixtures/` seed fixtures matching the seed corpus, so `WORTHYFIT_LLM_MODE=fixture` and `=hybrid` modes work out of the box.
+4. `packages/ai` provider router: tier abstraction, GLM + Claude + fixture adapters, Zod-enforced structured output, `ai_invocations` writer, **PII guard hook** (mandatory for non-`resume.parse` purposes), retry/backoff policy.
+5. `packages/workflows` step registry + runner (`setInterval` tick + atomic claim + crash recovery) + `runStepInline` API + idempotency keys; implement `resume.parse`, `resume.normalize`, `role.seed.import`, `role.parse`.
+6. `packages/scoring` Xinrong + Huawei rubric functions, sum-based gate, effort router, `finalScore`, weight constants, golden fixture loader.
+7. Implement `company.enrich.strong`, `founder.enrich.strong`, `seed.warmup`, `opportunity.score`, `feed.generate` (synchronous orchestrator via `runStepInline`).
+8. UI: `/onboard` (with PDF upload + explicit PII consent), then `/feed` (gated on `seed_warmed_at`), then `/opportunities/[id]` + score panel showing Xinrong + Huawei dimensions.
+9. `thesis.draft` + `/opportunities/[id]/thesis`.
+10. `connection.suggest` + `outreach.draft` + `/opportunities/[id]/connect`.
+11. `/pipeline` + `pipeline.event.log`.
+12. `/admin/jobs`, `/admin/audit` gated by `ADMIN_DEBUG=true`.
+13. Playwright smoke + safety test suite (including PII guard test and Xinrong threshold test).
+14. Seed corpus: 30–50 hand-authored roles + companies + founders across stage/sector. Authored to span Xinrong sums 6, 9, 12, 14 so the feed demonstrates all four effort tiers post-warmup.
+15. `packages/ai/fixtures/` seed fixtures matching the seed corpus, so `WORTHYFIT_LLM_MODE=fixture` and `=hybrid` modes work out of the box.
 
 Each step lands behind a PR conforming to the harness checklist.
 
