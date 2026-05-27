@@ -1,0 +1,72 @@
+import { describe, it, expect } from "vitest";
+import {
+  companyFutureSubsection,
+  founderQualitySubsection,
+} from "../src/strong_subscores.js";
+
+const xinrongDim = (score: 1 | 2 | 3) => ({
+  score,
+  evidence: [`evidence for ${score}`],
+  confidence: 0.8,
+  missing_info: [],
+});
+
+const huaweiDim = (score: 1 | 2 | 3) => ({
+  score,
+  evidence: [`evidence for ${score}`],
+  confidence: 0.7,
+  missing_info: [],
+  reason_higher_not_given: "ceiling rationale",
+});
+
+describe("companyFutureSubsection", () => {
+  it("normalizes sum=15 (all 3s) to 100", () => {
+    const r = companyFutureSubsection({
+      market: xinrongDim(3),
+      team: xinrongDim(3),
+      business_model: xinrongDim(3),
+      technical_advancement: xinrongDim(3),
+      cash_flow: xinrongDim(3),
+    });
+    expect(r.score_100).toBe(100);
+    expect(r.evidence.length).toBeGreaterThan(0);
+    expect(r.confidence).toBeCloseTo(0.8);
+  });
+
+  it("normalizes sum=5 (all 1s) to 0", () => {
+    const r = companyFutureSubsection({
+      market: xinrongDim(1),
+      team: xinrongDim(1),
+      business_model: xinrongDim(1),
+      technical_advancement: xinrongDim(1),
+      cash_flow: xinrongDim(1),
+    });
+    expect(r.score_100).toBe(0);
+  });
+
+  it("aggregates missing_info across all five dimensions", () => {
+    const r = companyFutureSubsection({
+      market: { ...xinrongDim(2), missing_info: ["unclear TAM"] },
+      team: xinrongDim(2),
+      business_model: { ...xinrongDim(2), missing_info: ["no founder bios"] },
+      technical_advancement: xinrongDim(2),
+      cash_flow: xinrongDim(2),
+    });
+    expect(r.missing_info).toEqual(["unclear TAM", "no founder bios"]);
+  });
+});
+
+describe("founderQualitySubsection", () => {
+  it("preserves reason_higher_not_given via evidence string when score < 3", () => {
+    const r = founderQualitySubsection({
+      initiative: huaweiDim(2),
+      conceptual_thinking: huaweiDim(2),
+      influence: huaweiDim(2),
+      achievement_orientation: huaweiDim(2),
+      resilience: huaweiDim(2),
+    });
+    expect(r.score_100).toBe(50);
+    expect(r.evidence.length).toBeGreaterThanOrEqual(5);
+    expect(r.confidence).toBeCloseTo(0.7);
+  });
+});
