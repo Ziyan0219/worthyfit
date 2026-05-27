@@ -10,13 +10,18 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "lint": "echo 'noop'",
-    "build": "echo 'noop'"
+    "build": "echo 'noop'",
+    "migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "@worthyfit/shared": "workspace:*",
+    "better-sqlite3": "11.3.0",
+    "drizzle-orm": "0.34.0",
     "zod": "3.23.8"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "7.6.11",
+    "drizzle-kit": "0.25.0",
     "typescript": "5.5.4",
     "vitest": "2.1.1"
   }
