@@ -1,9 +1,11 @@
 import Database from "better-sqlite3";
-import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-let _instance: BetterSQLite3Database | null = null;
+export type DrizzleClient = ReturnType<typeof drizzle>;
+
+let _instance: DrizzleClient | null = null;
 
 export type OpenOptions = { path?: string };
 
@@ -13,7 +15,7 @@ function resolvePath(opts?: OpenOptions): string {
   return fromOpts ?? fromEnv ?? "./storage/worthyfit.db";
 }
 
-export function openDb(opts?: OpenOptions): BetterSQLite3Database {
+export function openDb(opts?: OpenOptions): DrizzleClient {
   if (_instance) return _instance;
   const path = resolvePath(opts);
   const dir = dirname(path);

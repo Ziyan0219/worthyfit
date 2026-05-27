@@ -65,7 +65,6 @@ export class ClaudeProvider implements AiProvider {
         latency_ms: Date.now() - t0,
         model,
         error: "response was not valid JSON",
-        error_field: undefined,
       };
     }
     return {

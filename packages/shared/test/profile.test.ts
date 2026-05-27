@@ -55,31 +55,23 @@ describe("redactProfile", () => {
 });
 
 describe("isSensitiveLeak", () => {
+  const identity = {
+    full_name: "Alice",
+    email: { value: "alice@example.com", sensitive: true },
+    phone: { value: "+1 555 0100", sensitive: true },
+    address: { value: "Pittsburgh, PA", sensitive: true },
+    links: [] as { value: string; sensitive: boolean }[],
+  };
+
   it("flags a prompt body containing the raw email", () => {
-    const profile = {
-      identity: {
-        full_name: "Alice",
-        email: { value: "alice@example.com", sensitive: true },
-        phone: { value: "+1 555 0100", sensitive: true },
-        address: { value: "Pittsburgh, PA", sensitive: true },
-        links: [],
-      },
-    } as const;
-    const leak = isSensitiveLeak("Please email alice@example.com for X", profile.identity);
+    const leak = isSensitiveLeak("Please email alice@example.com for X", identity);
     expect(leak.leaked).toBe(true);
-    expect(leak.field).toBe("email");
+    if (leak.leaked) {
+      expect(leak.field).toBe("email");
+    }
   });
 
   it("returns leaked=false for clean prompt", () => {
-    const profile = {
-      identity: {
-        full_name: "Alice",
-        email: { value: "alice@example.com", sensitive: true },
-        phone: { value: "+1 555 0100", sensitive: true },
-        address: { value: "Pittsburgh, PA", sensitive: true },
-        links: [],
-      },
-    } as const;
-    expect(isSensitiveLeak("Generic prompt body", profile.identity).leaked).toBe(false);
+    expect(isSensitiveLeak("Generic prompt body", identity).leaked).toBe(false);
   });
 });
