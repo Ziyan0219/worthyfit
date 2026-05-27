@@ -1,0 +1,23 @@
+{
+  "name": "worthyfit",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@9.12.0",
+  "engines": { "node": ">=20.11.0" },
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "test:safety": "pnpm --filter @worthyfit/* test:safety",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "dev": "pnpm --filter @worthyfit/web dev",
+    "db:migrate": "pnpm --filter @worthyfit/db migrate",
+    "db:seed:flags": "pnpm --filter @worthyfit/db seed:flags"
+  },
+  "devDependencies": {
+    "typescript": "5.5.4",
+    "vitest": "2.1.1",
+    "tsx": "4.19.1",
+    "@types/node": "20.16.10"
+  }
+}
