@@ -107,8 +107,9 @@ describe("PipelineBoard", () => {
       .prepare("SELECT kind, payload_json FROM pipeline_events WHERE opportunity_id='opp1'")
       .all() as Array<{ kind: string; payload_json: string }>;
     expect(ev.length).toBe(1);
-    expect(ev[0].kind).toBe("stage_changed");
-    expect(JSON.parse(ev[0].payload_json)).toEqual({ from: "preparing", to: "interview" });
+    const first = ev[0]!;
+    expect(first.kind).toBe("stage_changed");
+    expect(JSON.parse(first.payload_json)).toEqual({ from: "preparing", to: "interview" });
     const audit = db.$client
       .prepare("SELECT action FROM audit_logs WHERE target_id='opp1'")
       .all() as Array<{ action: string }>;
