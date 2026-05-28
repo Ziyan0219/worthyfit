@@ -5,3 +5,5 @@ export * from "./role_parse.js";
 export * from "../prompts/role_parse.js";
 export * from "./company_enrich_strong.js";
 export * from "../prompts/company_enrich.js";
+export * from "./founder_enrich_strong.js";
+export * from "../prompts/founder_enrich.js";
