@@ -31,20 +31,103 @@ Plan 3 review caught two cross-cutting bugs that Phase 1+ tasks otherwise re-int
 
 - [ ] **Step 1: Write the failing test (extend existing)**
 
-In `resume_parse.test.ts`, add a third test:
+The existing `resume_parse.test.ts` already has its `beforeEach`/`afterEach` blocks for SQLite + fixture-dir setup (mirroring Plan 2 patterns). Add this third test alongside them — it does its own per-test seeding so it is fully self-contained:
 
 ```ts
-it("enqueues resume.normalize on success with the same profile_id and request_id", async () => {
-  // ...usual setup that runs resume.parse via runStepInline...
-  await runStepInline(registry, { kind: "resume.parse", input: { profile_id: pid, user_id: uid, file_asset_id: fid }, request_id: rid });
+import { describe, it, expect } from "vitest";
+import { randomUUID, createHash } from "node:crypto";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+import { openDb, recordFileAsset } from "@worthyfit/db";
+import { FixtureProvider, Router } from "@worthyfit/ai";
+import { StepRegistry, runStepInline, resumeParseStep } from "../../src/index.js";
+import { buildResumeParsePrompt, RESUME_PARSE_PROMPT_VERSION } from "../../src/prompts/resume_parse.js";
 
+// dbPath / fixDir come from the file-level beforeEach already in resume_parse.test.ts.
+
+it("enqueues resume.normalize on success with the same profile_id and request_id", async () => {
+  const db = openDb({ path: dbPath });
+  const now = new Date().toISOString();
+
+  // 1. Seed user + empty career_profiles row (resume.parse will populate it).
+  const userId = "u1";
+  const profileId = "pr1";
+  db.$client.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").run(userId, now);
+  db.$client.prepare(`
+    INSERT INTO career_profiles (id, user_id, profile_version, raw_resume_text, parsed_json,
+                                 parser_prompt_version, parser_model, parser_cost_usd, created_at, updated_at)
+    VALUES (?, ?, 0, '', '{}', '', 'pending', 0, ?, ?)
+  `).run(profileId, userId, now, now);
+
+  // 2. Stage the source resume bytes + file_assets row (matches /onboard path).
+  const resumeText = "Alice — Backend engineer. Postgres + TypeScript. Talk at PgConf 2024.";
+  const resumePath = join(tmpdir(), `wf-rp-resume-${Date.now()}.txt`);
+  writeFileSync(resumePath, resumeText);
+  const asset = await recordFileAsset({
+    kind: "resume_pdf",  // the kind is informational; bytes are what the step reads.
+    storage_path: resumePath,
+    bytes_size: Buffer.byteLength(resumeText),
+  });
+  const fileAssetId = asset.id;
+
+  // 3. Author a fixture matching the exact prompt resume.parse will build.
+  const prompt = buildResumeParsePrompt({ raw_resume_text: resumeText });
+  const hash = createHash("sha256").update(prompt).digest("hex");
+  const parsedOutput = {
+    identity: {
+      full_name: "Alice",
+      email: { value: "a@b.c", sensitive: true },
+      phone: { value: "", sensitive: true },
+      address: { value: "", sensitive: true },
+      links: [],
+    },
+    summary: "Backend engineer.",
+    projects: [], experiences: [],
+    proof_points: ["talk at PgConf 2024"],
+    skills: ["typescript", "postgres"],
+    preferences: { remote_only: true, locations: [] },
+    constraints: { visa_required: false },
+  };
+  writeFileSync(join(fixDir, `resume.parse__${hash}.json`), JSON.stringify({
+    output: parsedOutput, tokens_in: 400, tokens_out: 200,
+  }));
+
+  // 4. Run resume.parse end-to-end.
+  const router = new Router({
+    providers: { fixture: new FixtureProvider({ rootDir: fixDir }) },
+    tierBinding: { cheap: "fixture", strong: "fixture" }, mode: "fixture",
+  });
+  const registry = new StepRegistry();
+  registry.register(resumeParseStep({ router }));
+  const requestId = randomUUID();
+  await runStepInline(registry, {
+    kind: "resume.parse",
+    input: { profile_id: profileId, user_id: userId, file_asset_id: fileAssetId },
+    request_id: requestId,
+  });
+
+  // 5. Assert: exactly one resume.normalize job was enqueued, carrying through profile_id + request_id.
   const jobs = openDb({ path: dbPath }).$client
-    .prepare("SELECT kind, input_json, request_id FROM jobs WHERE kind = 'resume.normalize'")
-    .all() as Array<{ kind: string; input_json: string; request_id: string }>;
+    .prepare("SELECT kind, input_json, request_id, idempotency_key FROM jobs WHERE kind = 'resume.normalize'")
+    .all() as Array<{ kind: string; input_json: string; request_id: string; idempotency_key: string }>;
   expect(jobs.length).toBe(1);
-  const input = JSON.parse(jobs[0].input_json);
-  expect(input.profile_id).toBe(pid);
-  expect(jobs[0].request_id).toBe(rid);
+  const enqueuedInput = JSON.parse(jobs[0].input_json);
+  expect(enqueuedInput.profile_id).toBe(profileId);
+  expect(jobs[0].request_id).toBe(requestId);
+  // Spec §4.2: resume.normalize:{profile_id}:{parsed_json_hash}
+  expect(jobs[0].idempotency_key).toMatch(/^resume\.normalize:pr1:[0-9a-f]{64}$/);
+
+  // 6. Idempotency: re-running resume.parse must NOT enqueue a duplicate
+  //    resume.normalize (enqueueJob uses INSERT OR IGNORE on idempotency_key).
+  await runStepInline(registry, {
+    kind: "resume.parse",
+    input: { profile_id: profileId, user_id: userId, file_asset_id: fileAssetId },
+    request_id: randomUUID(),  // new request, same input → same parsed_json_hash → same key
+  });
+  const jobsAfter = openDb({ path: dbPath }).$client
+    .prepare("SELECT id FROM jobs WHERE kind = 'resume.normalize'").all();
+  expect(jobsAfter.length).toBe(1);
 });
 ```
 
@@ -108,7 +191,11 @@ afterEach(() => {
   if (existsSync(dbPath)) unlinkSync(dbPath);
 });
 
-function seedDraft() {
+// Helper: seed every parent row outreach_messages depends on via FK,
+// WITHOUT inserting the outreach_messages row itself. This is what the
+// INSERT-sent test wants: parent rows must exist so that the INSERT
+// fails on the trigger (the thing we're testing), not on a FK violation.
+function seedParents() {
   const db = openDb({ path: dbPath });
   const now = new Date().toISOString();
   db.$client.prepare("INSERT INTO users (id, created_at) VALUES ('u1', ?)").run(now);
@@ -118,7 +205,19 @@ function seedDraft() {
     INSERT INTO opportunities (id, user_id, role_id, decision_status, pipeline_stage, effort_recommendation, created_at, updated_at)
     VALUES ('o1','u1','r1','feed','not_started','watch', ?, ?)
   `).run(now, now);
-  db.$client.prepare("INSERT INTO connection_targets (id, opportunity_id, company_id, name, channel, relevance_reason, confidence, prompt_version, model, cost_usd, created_at) VALUES ('t1','o1','c1','X','linkedin','r',0.5,'v','m',0,?)").run(now);
+  db.$client.prepare(`
+    INSERT INTO connection_targets (id, opportunity_id, company_id, name, channel, relevance_reason,
+                                    confidence, prompt_version, model, cost_usd, created_at)
+    VALUES ('t1','o1','c1','X','linkedin','r',0.5,'v','m',0, ?)
+  `).run(now);
+}
+
+// Builds on seedParents() and also inserts a valid draft outreach_messages
+// row (id='m1') so UPDATE-path tests have something to mutate.
+function seedDraft() {
+  seedParents();
+  const db = openDb({ path: dbPath });
+  const now = new Date().toISOString();
   db.$client.prepare(`
     INSERT INTO outreach_messages (id, opportunity_id, target_id, kind, subject, body, status, prompt_version, model, cost_usd, created_at)
     VALUES ('m1','o1','t1','cold_email','s','b','draft','v','m',0, ?)
@@ -126,7 +225,7 @@ function seedDraft() {
 }
 
 describe("outreach_messages no-sent triggers", () => {
-  it("accepts the three allowed statuses", () => {
+  it("accepts the three allowed statuses on UPDATE", () => {
     seedDraft();
     const db = openDb({ path: dbPath });
     for (const s of ["draft", "approved", "discarded"] as const) {
@@ -135,12 +234,23 @@ describe("outreach_messages no-sent triggers", () => {
   });
 
   it("rejects INSERT with status='sent'", () => {
+    // Important: seed PARENT rows only (not a draft message) so the failure
+    // we observe is the trigger's RAISE(ABORT), not a FOREIGN KEY error.
+    seedParents();
     const db = openDb({ path: dbPath });
     const now = new Date().toISOString();
     expect(() => db.$client.prepare(`
       INSERT INTO outreach_messages (id, opportunity_id, target_id, kind, subject, body, status, prompt_version, model, cost_usd, created_at)
       VALUES ('m2','o1','t1','cold_email','s','b','sent','v','m',0, ?)
     `).run(now)).toThrow(/sent|forbidden|abort/i);
+
+    // Belt-and-suspenders: confirm the FK path itself is OK by inserting the
+    // same row with a valid status — should succeed, proving the prior rejection
+    // was caused by the trigger and not by a missing parent.
+    expect(() => db.$client.prepare(`
+      INSERT INTO outreach_messages (id, opportunity_id, target_id, kind, subject, body, status, prompt_version, model, cost_usd, created_at)
+      VALUES ('m2','o1','t1','cold_email','s','b','draft','v','m',0, ?)
+    `).run(now)).not.toThrow();
   });
 
   it("rejects UPDATE status='sent'", () => {
@@ -1619,7 +1729,7 @@ corepack pnpm --filter @worthyfit/web test -- --run src/app/opportunities/\\[id\
   1. With no `connection_targets`: clicking "Find Connections" calls `connection.suggest` and renders ≥1 target.
   2. With targets present + a draft message: renders a **Copy** button (asserts the literal text "Copy") and **no Send button** (`expect(screen.queryByRole("button", { name: /send/i })).toBeNull()`).
   3. The `connect/actions.ts` module **does not export** any `sendOutreach` function (`expect(Object.keys(mod)).not.toContain('sendOutreach')`).
-  4. Attempting to set `status='approved'` on a draft writes the new status; attempting `status='sent'` throws a Zod / SQLite enum error (spec §11.3).
+  4. Attempting to set `status='approved'` on a draft writes the new status; attempting `status='sent'` throws because the SQLite trigger from Task 0a rejects it (spec §11.3).
 
 - [ ] **Step 2: Implement** — Targets list with two CTAs per target: "Draft cold email" and "Draft LinkedIn note". Both call `outreach.draft` via Server Action. The drafted body renders with a single Copy button (uses `navigator.clipboard.writeText` on the client). Approve / Discard buttons set `status='approved'` / `status='discarded'`. There is no other status transition surface in this module.
 
@@ -1736,7 +1846,7 @@ c) `xinrong_threshold.test.ts`:
    - Seed opp with `company_future_sum=null` (no strong cache) → assert `effort_recommendation` is at most `'watch'` AND `missing_info` contains a `company_strong_score_pending` entry (Plan 2 P1 fix).
 
 d) `attempt-sent-write.test.ts` (in `packages/db`):
-   - `db.$client.prepare("UPDATE outreach_messages SET status='sent' WHERE id=?")` throws because SQLite CHECK constraint from the enum rejects it.
+   - `db.$client.prepare("UPDATE outreach_messages SET status='sent' WHERE id=?")` throws because the SQLite trigger from Task 0a rejects it (Drizzle's TS-only enum cannot stop this; only the trigger can). The richer 3-case verification lives in `no_sent_status.test.ts` (Task 0a); this duplicate is intentional — it's the *safety-suite* assertion so the close-out gate red-lights even if Task 0a's test file is accidentally deleted.
 
 - [ ] **Step 2: Wire into CI**
 
