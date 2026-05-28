@@ -1,0 +1,38 @@
+export const RESUME_PARSE_PROMPT_VERSION = "v1";
+
+export function buildResumeParsePrompt(resumeText: string): string {
+  return [
+    "Parse the following resume text into structured JSON matching this schema:",
+    "",
+    "{",
+    '  "identity": {',
+    '    "full_name": string,',
+    '    "email": { "value": string, "sensitive": true },',
+    '    "phone": { "value": string, "sensitive": true },',
+    '    "address": { "value": string, "sensitive": true },',
+    '    "links": Array<{ "value": string, "sensitive": false }>',
+    "  },",
+    '  "summary": string,',
+    '  "projects": Array<{ "title": string, "body": string, "tags": string[] }>,',
+    '  "experiences": Array<{ "employer": string, "title": string, "start": string, "end": string | null, "body": string }>,',
+    '  "proof_points": string[],',
+    '  "skills": string[],',
+    '  "preferences": { "remote_only": boolean, "locations": string[] },',
+    '  "constraints": { "visa_required": boolean }',
+    "}",
+    "",
+    "Rules:",
+    "- Use ONLY information that appears verbatim or as an obvious normalization (capitalization, dates) of the source text.",
+    "- Do NOT infer credentials, employers, dates, or proof points absent from the text.",
+    '- For missing identity fields, use { "value": "", "sensitive": true }.',
+    "- preferences.remote_only is true only if the resume explicitly states remote-only preference.",
+    "- constraints.visa_required is true only if the resume explicitly states visa sponsorship is needed.",
+    "- Tags should be short lowercase tokens (e.g. 'typescript', 'postgres').",
+    "- Return ONLY the JSON object — no prose, no markdown fences.",
+    "",
+    "Resume text:",
+    "---",
+    resumeText,
+    "---",
+  ].join("\n");
+}
