@@ -7,7 +7,8 @@ export type ErrorCode =
   | "timeout"
   | "dealbreaker"
   | "not_found"
-  | "conflict";
+  | "conflict"
+  | "missing_evidence";
 
 export class WorthyfitError extends Error {
   readonly code: ErrorCode;
