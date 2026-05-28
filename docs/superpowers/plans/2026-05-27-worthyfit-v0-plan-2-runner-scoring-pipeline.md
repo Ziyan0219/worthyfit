@@ -601,7 +601,7 @@ describe("finalScore", () => {
     expect(f).toBeCloseTo(51, 5);
   });
 
-  it("returns 100 when everything is max and risk is 0", () => {
+  it("returns 85 (positive weights sum to 0.85) when all positive subs are 100 and risk is 0", () => {
     const f = finalScore({
       companyFuture: sub(100),
       founderQuality: sub(100),
@@ -794,6 +794,24 @@ describe("effortRouter", () => {
     const r = effortRouter({ ...base, company_future_sum: 7, final_score: 90 });
     expect(r.effort_recommendation).toBe("skip");
   });
+
+  it("company_future_sum=null does NOT trigger Xinrong gates (fail-closed via missing_required_evidence instead)", () => {
+    const r = effortRouter({
+      ...base,
+      company_future_sum: null,
+      missing_required_evidence: true,
+    });
+    expect(r.risk_flags.map((f) => f.kind)).not.toContain("xinrong_sum_lt_9");
+    expect(r.risk_flags.map((f) => f.kind)).not.toContain("xinrong_sum_lt_12");
+    expect(r.risk_flags.map((f) => f.kind)).toContain("missing_required_evidence");
+    expect(r.effort_recommendation).toBe("watch");
+  });
+
+  it("company_future_sum=null without missing_required_evidence is permissive (caller responsibility)", () => {
+    const r = effortRouter({ ...base, company_future_sum: null });
+    expect(r.risk_flags.map((f) => f.kind)).not.toContain("xinrong_sum_lt_9");
+    expect(r.effort_recommendation).toBe("deep_apply");
+  });
 });
 ```
 
@@ -812,7 +830,13 @@ import {
 export type EffortRouterInput = {
   final_score: number;
   overall_confidence: number;
-  company_future_sum: number; // 5..15, or 0 when strong cache missing
+  /**
+   * Xinrong sum 5..15 when strong cache available; `null` when missing/invalid.
+   * Gates are SKIPPED when null — `missing_required_evidence` must be set true
+   * by the caller so the watch cap still applies. Conflating "evidence missing"
+   * with "company low Xinrong" would violate fail-closed.
+   */
+  company_future_sum: number | null;
   risk_penalty_score_100: number;
   has_dealbreaker: boolean;
   dealbreaker_skip_not_watch: boolean; // user pref; default true
@@ -829,12 +853,14 @@ export function effortRouter(i: EffortRouterInput): EffortRouterResult {
   let cap: EffortRecommendation = "deep_apply";
 
   // Product-canonical Xinrong gates first (most authoritative).
-  if (i.company_future_sum < 9) {
-    cap = minEffort(cap, "skip");
-    flags.push({ kind: "xinrong_sum_lt_9", detail: `company_future_sum=${i.company_future_sum} below 9` });
-  } else if (i.company_future_sum < 12) {
-    cap = minEffort(cap, "watch");
-    flags.push({ kind: "xinrong_sum_lt_12", detail: `company_future_sum=${i.company_future_sum} below 12` });
+  if (i.company_future_sum !== null) {
+    if (i.company_future_sum < 9) {
+      cap = minEffort(cap, "skip");
+      flags.push({ kind: "xinrong_sum_lt_9", detail: `company_future_sum=${i.company_future_sum} below 9` });
+    } else if (i.company_future_sum < 12) {
+      cap = minEffort(cap, "watch");
+      flags.push({ kind: "xinrong_sum_lt_12", detail: `company_future_sum=${i.company_future_sum} below 12` });
+    }
   }
 
   if (i.has_dealbreaker) {
@@ -1163,8 +1189,15 @@ export type StepDefinition<I, O> = {
   inputSchema: z.ZodType<I>;
   /** Zod schema for output — validated after handler returns. */
   outputSchema: z.ZodType<O>;
-  /** Derive the idempotency key from validated input. Must be deterministic. */
-  idempotencyKey: (input: I) => string;
+  /**
+   * Derive the idempotency key from validated input + handler context.
+   * Must be deterministic given (input, ctx). The optional ctx parameter
+   * exists so action-ledger steps (e.g. pipeline.event.log) can include
+   * `request_id` in their key — making the cache de-dupe accidental retries
+   * within one request without suppressing legitimate repeated user actions
+   * across requests. Most steps ignore ctx.
+   */
+  idempotencyKey: (input: I, ctx?: StepHandlerContext) => string;
   /** Default tier hint for retry budgeting (not enforced at runner level). */
   tierHint?: AiTier;
   /** Max attempts override. Default 3. */
@@ -1573,7 +1606,8 @@ export async function runStepInline<I, O>(
     );
   }
 
-  const idempotency_key = def.idempotencyKey(validatedInput as never);
+  const ctx = { request_id: args.request_id, job_id: args.job_id ?? null };
+  const idempotency_key = def.idempotencyKey(validatedInput as never, ctx);
 
   // 2. Cache hit → return prior output.
   const cached = await getStepResult(idempotency_key);
@@ -1591,7 +1625,7 @@ export async function runStepInline<I, O>(
   try {
     raw = await def.handler({
       input: validatedInput,
-      ctx: { request_id: args.request_id, job_id: args.job_id ?? null },
+      ctx,
     });
   } catch (e: unknown) {
     // Re-throw with audit trail so the runner / caller sees the original cause.
@@ -4361,7 +4395,7 @@ export function opportunityScoreStep(deps: { router: Router }): StepDefinition<O
       // ---- Strong-tier subsections from cache ----
       let companyFuture: OpportunityScoreSubsection | null = null;
       let companyFutureRaw: z.infer<typeof XinrongRubric> | null = null;
-      let companyFutureSum = 0;
+      let companyFutureSum: number | null = null;
       const missingInfoTotal: string[] = [];
       if (company.future_score_cache_json) {
         const cache = JSON.parse(company.future_score_cache_json);
@@ -4977,6 +5011,50 @@ describe("pipeline.event.log step", () => {
       .all(reqId) as Array<{ action: string }>;
     expect(audit.some((a) => a.action.startsWith("pipeline.event"))).toBe(true);
   });
+
+  it("different request_ids with identical payload produce distinct events (action ledger semantics)", async () => {
+    seedOpp();
+    const registry = new StepRegistry();
+    registry.register(pipelineEventLogStep());
+    const payload = { from: "feed", to: "watching" };
+    await runStepInline(registry, {
+      kind: "pipeline.event.log",
+      input: { opportunity_id: "opp1", kind: "decision_changed", payload },
+      request_id: randomUUID(),
+    });
+    await runStepInline(registry, {
+      kind: "pipeline.event.log",
+      input: { opportunity_id: "opp1", kind: "decision_changed", payload },
+      request_id: randomUUID(),
+    });
+    const count = openDb({ path: dbPath }).$client
+      .prepare("SELECT COUNT(*) AS n FROM pipeline_events WHERE opportunity_id='opp1' AND kind='decision_changed'")
+      .get() as { n: number };
+    expect(count.n).toBe(2);
+  });
+
+  it("same request_id is deduped (accidental retry within one action)", async () => {
+    seedOpp();
+    const registry = new StepRegistry();
+    registry.register(pipelineEventLogStep());
+    const reqId = randomUUID();
+    const payload = { note: "x" };
+    await runStepInline(registry, {
+      kind: "pipeline.event.log",
+      input: { opportunity_id: "opp1", kind: "note_added", payload },
+      request_id: reqId,
+    });
+    const second = await runStepInline(registry, {
+      kind: "pipeline.event.log",
+      input: { opportunity_id: "opp1", kind: "note_added", payload },
+      request_id: reqId,
+    });
+    expect(second.from_cache).toBe(true);
+    const count = openDb({ path: dbPath }).$client
+      .prepare("SELECT COUNT(*) AS n FROM pipeline_events WHERE opportunity_id='opp1' AND kind='note_added'")
+      .get() as { n: number };
+    expect(count.n).toBe(1);
+  });
 });
 ```
 
@@ -4987,7 +5065,7 @@ describe("pipeline.event.log step", () => {
 ```ts
 import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
-import { openDb, writeAuditLog } from "@worthyfit/db";
+import { openDb } from "@worthyfit/db";
 import type { StepDefinition } from "../step.js";
 
 const InputSchema = z.object({
@@ -5010,12 +5088,23 @@ export function pipelineEventLogStep(): StepDefinition<PipelineEventLogInput, Pi
     kind: "pipeline.event.log",
     inputSchema: InputSchema,
     outputSchema: OutputSchema,
-    idempotencyKey: ({ opportunity_id, kind, payload }) =>
-      `pipeline.event.log:${opportunity_id}:${kind}:${hashPayload(payload)}`,
+    // The pipeline event log is an action ledger — every distinct user action
+    // should yield a new event. We include the request_id so consecutive
+    // user actions with identical opportunity/kind/payload (toggle back and
+    // forth, dedupe-by-payload-only would suppress) each produce a row.
+    // The runner's `runStepInline` idempotency cache then dedupes only
+    // accidental retries within the SAME request.
+    idempotencyKey: ({ opportunity_id, kind, payload }, ctx) =>
+      `pipeline.event.log:${opportunity_id}:${kind}:${hashPayload(payload)}:${ctx?.request_id ?? ""}`,
     handler: async ({ input, ctx }) => {
       const db = openDb();
       const id = randomUUID();
+      const auditId = randomUUID();
       const now = new Date().toISOString();
+      const payloadJson = JSON.stringify(input.payload);
+
+      // Spec §6.3: pipeline_events insert + audit_logs insert MUST be in the
+      // same SQLite transaction so a failed audit cannot leave an orphan event.
       const tx = db.$client.transaction(() => {
         db.$client.prepare(`
           INSERT INTO pipeline_events (id, opportunity_id, kind, payload_json, request_id, created_at)
@@ -5024,21 +5113,24 @@ export function pipelineEventLogStep(): StepDefinition<PipelineEventLogInput, Pi
           id,
           opp: input.opportunity_id,
           kind: input.kind,
-          payload: JSON.stringify(input.payload),
+          payload: payloadJson,
+          req: ctx.request_id,
+          now,
+        });
+        db.$client.prepare(`
+          INSERT INTO audit_logs
+            (id, actor, action, target_kind, target_id, payload_json, request_id, created_at)
+          VALUES (@id, 'workflow', @action, 'opportunity', @target, @payload, @req, @now)
+        `).run({
+          id: auditId,
+          action: `pipeline.event:${input.kind}`,
+          target: input.opportunity_id,
+          payload: payloadJson,
           req: ctx.request_id,
           now,
         });
       });
       tx();
-
-      await writeAuditLog({
-        actor: "workflow",
-        action: `pipeline.event:${input.kind}`,
-        target_kind: "opportunity",
-        target_id: input.opportunity_id,
-        payload: input.payload,
-        request_id: ctx.request_id,
-      });
 
       return { output: { event_id: id }, cost_usd: 0 };
     },
@@ -5229,7 +5321,8 @@ function pickTokens(haystack: string, tokens: string[]): string[] {
 ```ts
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { randomUUID } from "node:crypto";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { existsSync, unlinkSync, mkdirSync, rmSync, readFileSync } from "node:fs";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
@@ -5242,6 +5335,9 @@ import {
   seedWarmupStep, opportunityScoreStep, feedGenerateStep,
 } from "../../src/index.js";
 import { writeAllFixtures } from "./fixtures.js";
+
+// ESM: no __dirname; derive it from import.meta.url.
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let dbPath: string;
 let fixDir: string;

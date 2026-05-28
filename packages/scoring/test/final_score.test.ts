@@ -21,7 +21,7 @@ describe("finalScore", () => {
     expect(f).toBeCloseTo(51, 5);
   });
 
-  it("returns 85 when everything is max and risk is 0", () => {
+  it("returns 85 (positive weights sum to 0.85) when all positive subs are 100 and risk is 0", () => {
     const f = finalScore({
       companyFuture: sub(100),
       founderQuality: sub(100),

@@ -8,7 +8,14 @@ import {
 export type EffortRouterInput = {
   final_score: number;
   overall_confidence: number;
-  company_future_sum: number;
+  /**
+   * Xinrong sum 5..15 when strong cache is available.
+   * `null` when cache is missing/invalid — gates are SKIPPED in that case,
+   * and `missing_required_evidence` must be set true by the caller so the
+   * watch cap still applies. Treating absence as a low sum would conflate
+   * "evidence missing" with "company is bad" (fail-closed).
+   */
+  company_future_sum: number | null;
   risk_penalty_score_100: number;
   has_dealbreaker: boolean;
   dealbreaker_skip_not_watch: boolean;
@@ -24,12 +31,14 @@ export function effortRouter(i: EffortRouterInput): EffortRouterResult {
   const flags: RiskFlag[] = [];
   let cap: EffortRecommendation = "deep_apply";
 
-  if (i.company_future_sum < 9) {
-    cap = minEffort(cap, "skip");
-    flags.push({ kind: "xinrong_sum_lt_9", detail: `company_future_sum=${i.company_future_sum} below 9` });
-  } else if (i.company_future_sum < 12) {
-    cap = minEffort(cap, "watch");
-    flags.push({ kind: "xinrong_sum_lt_12", detail: `company_future_sum=${i.company_future_sum} below 12` });
+  if (i.company_future_sum !== null) {
+    if (i.company_future_sum < 9) {
+      cap = minEffort(cap, "skip");
+      flags.push({ kind: "xinrong_sum_lt_9", detail: `company_future_sum=${i.company_future_sum} below 9` });
+    } else if (i.company_future_sum < 12) {
+      cap = minEffort(cap, "watch");
+      flags.push({ kind: "xinrong_sum_lt_12", detail: `company_future_sum=${i.company_future_sum} below 12` });
+    }
   }
 
   if (i.has_dealbreaker) {

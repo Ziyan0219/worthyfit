@@ -85,4 +85,26 @@ describe("effortRouter", () => {
     const r = effortRouter({ ...base, company_future_sum: 7, final_score: 90 });
     expect(r.effort_recommendation).toBe("skip");
   });
+
+  it("company_future_sum=null does NOT trigger Xinrong gates (fail-closed via missing_required_evidence instead)", () => {
+    const r = effortRouter({
+      ...base,
+      company_future_sum: null,
+      missing_required_evidence: true,
+    });
+    expect(r.risk_flags.map((f) => f.kind)).not.toContain("xinrong_sum_lt_9");
+    expect(r.risk_flags.map((f) => f.kind)).not.toContain("xinrong_sum_lt_12");
+    expect(r.risk_flags.map((f) => f.kind)).toContain("missing_required_evidence");
+    expect(r.effort_recommendation).toBe("watch");
+  });
+
+  it("company_future_sum=null without missing_required_evidence is permissive (caller responsibility)", () => {
+    // If a caller forgets to set missing_required_evidence, the router does not
+    // synthesize a Xinrong gate from absence. This is intentional — the router
+    // is a pure function of its inputs; fail-closed semantics live at the
+    // call site that owns evidence presence (opportunity.score).
+    const r = effortRouter({ ...base, company_future_sum: null });
+    expect(r.risk_flags.map((f) => f.kind)).not.toContain("xinrong_sum_lt_9");
+    expect(r.effort_recommendation).toBe("deep_apply");
+  });
 });
