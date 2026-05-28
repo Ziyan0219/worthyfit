@@ -91,8 +91,8 @@ export class WorkflowRunner {
   }
 
   private markFailed(jobId: string, error: string, attempts: number, maxAttempts: number): void {
-    const idx = Math.min(attempts - 1, BACKOFF_MS.length - 1);
-    const backoff = BACKOFF_MS[Math.max(0, idx)];
+    const idx = Math.min(Math.max(0, attempts - 1), BACKOFF_MS.length - 1);
+    const backoff = BACKOFF_MS[idx] ?? BACKOFF_MS[BACKOFF_MS.length - 1] ?? 5_000;
     const next = new Date(Date.now() + backoff).toISOString();
     openDb().$client.prepare(`
       UPDATE jobs SET status='pending', next_attempt_at=@next,

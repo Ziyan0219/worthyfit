@@ -8,7 +8,7 @@ import { runStepInline } from "../run_step_inline.js";
 const InputSchema = z.object({
   user_id: z.string().min(1),
   profile_id: z.string().min(1),
-  top_n: z.number().int().positive().default(20),
+  top_n: z.number().int().positive(),
 });
 const OutputSchema = z.object({
   user_id: z.string(),

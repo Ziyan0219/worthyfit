@@ -100,15 +100,15 @@ describe("WorkflowRunner", () => {
     openDb({ path }).$client.prepare("UPDATE jobs SET next_attempt_at = NULL WHERE idempotency_key='flaky:x'").run();
     await runner.runOnce();
     row = openDb({ path }).$client
-      .prepare("SELECT status, attempts FROM jobs WHERE idempotency_key='flaky:x'")
-      .get() as { status: string; attempts: number };
+      .prepare("SELECT status, attempts, next_attempt_at FROM jobs WHERE idempotency_key='flaky:x'")
+      .get() as { status: string; attempts: number; next_attempt_at: string };
     expect(row.attempts).toBe(2);
 
     openDb({ path }).$client.prepare("UPDATE jobs SET next_attempt_at = NULL WHERE idempotency_key='flaky:x'").run();
     await runner.runOnce();
     row = openDb({ path }).$client
-      .prepare("SELECT status, attempts FROM jobs WHERE idempotency_key='flaky:x'")
-      .get() as { status: string; attempts: number };
+      .prepare("SELECT status, attempts, next_attempt_at FROM jobs WHERE idempotency_key='flaky:x'")
+      .get() as { status: string; attempts: number; next_attempt_at: string };
     expect(row.status).toBe("completed");
     expect(row.attempts).toBe(3);
   });

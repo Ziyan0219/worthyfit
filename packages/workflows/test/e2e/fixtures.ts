@@ -113,7 +113,7 @@ export function writeAllFixtures(args: {
       profile_summary: args.profileSummary,
       profile_skills: args.profileSkills,
       profile_proof_points: args.profileProofPoints,
-      jd_summary: r.jd_text.split(".")[0],
+      jd_summary: r.jd_text.split(".")[0] ?? r.jd_text,
       jd_required_skills: required,
     });
     const fitHash = createHash("sha256").update(fitPrompt).digest("hex");
@@ -123,7 +123,7 @@ export function writeAllFixtures(args: {
     }));
 
     const riskPrompt = buildRiskFlagPrompt({
-      jd_summary: r.jd_text.split(".")[0],
+      jd_summary: r.jd_text.split(".")[0] ?? r.jd_text,
       profile_constraints: { visa_required: false },
       profile_preferences: { remote_only: true },
       role_remote_policy: r.jd_text.toLowerCase().includes("remote") ? "remote" : "onsite",
