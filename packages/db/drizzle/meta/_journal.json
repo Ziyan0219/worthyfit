@@ -15,6 +15,13 @@
       "when": 1779928305281,
       "tag": "0001_slim_gwen_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1779944000000,
+      "tag": "0002_block_outreach_sent",
+      "breakpoints": true
     }
   ]
 }
