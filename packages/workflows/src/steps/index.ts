@@ -15,3 +15,4 @@ export * from "./feed_generate.js";
 export * from "./pipeline_event_log.js";
 export * from "./thesis_draft.js";
 export * from "../prompts/thesis_draft.js";
+export * from "./connection_suggest.js";
