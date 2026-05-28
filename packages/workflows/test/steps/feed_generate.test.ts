@@ -1,0 +1,167 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { randomUUID, createHash } from "node:crypto";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { existsSync, unlinkSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { openDb, closeDb } from "@worthyfit/db";
+import { FixtureProvider, Router } from "@worthyfit/ai";
+import {
+  StepRegistry, runStepInline,
+  opportunityScoreStep, feedGenerateStep,
+} from "../../src/index.js";
+import { buildRoleFitSemanticPrompt } from "../../src/prompts/role_fit_semantic.js";
+import { buildRiskFlagPrompt } from "../../src/prompts/risk_flag.js";
+
+let dbPath: string;
+let fixDir: string;
+
+beforeEach(() => {
+  dbPath = join(tmpdir(), `wf-fg-${Date.now()}-${Math.random()}.db`);
+  fixDir = join(tmpdir(), `wf-fg-fix-${Date.now()}-${Math.random()}`);
+  process.env.DATABASE_URL = `file:${dbPath}`;
+  mkdirSync(fixDir, { recursive: true });
+  migrate(openDb({ path: dbPath }), { migrationsFolder: "../db/drizzle" });
+});
+afterEach(() => {
+  closeDb();
+  if (existsSync(dbPath)) unlinkSync(dbPath);
+  rmSync(fixDir, { recursive: true, force: true });
+});
+
+function makeCompanyCache(score100: number, marketScore: 1 | 2 | 3) {
+  return JSON.stringify({
+    rubric_version: "v0.1.0",
+    score_100: score100,
+    raw_json: {
+      market: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
+      team: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
+      business_model: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
+      technical_advancement: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
+      cash_flow: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
+    },
+    evidence: ["e"], confidence: 0.7, missing_info: [],
+    prompt_version: "v1", model: "fixture-v1",
+    computed_at: new Date().toISOString(), ttl_until: new Date().toISOString(),
+  });
+}
+
+function seedAll() {
+  const db = openDb({ path: dbPath });
+  const now = new Date().toISOString();
+  db.$client.prepare("INSERT INTO users (id, created_at) VALUES ('u1', ?)").run(now);
+  db.$client.prepare(`
+    INSERT INTO career_profiles (id, user_id, profile_version, raw_resume_text, parsed_json,
+                                 parser_prompt_version, parser_model, parser_cost_usd, created_at, updated_at)
+    VALUES ('pr1', 'u1', 1, 'r', ?, 'v1', 'fixture-v1', 0, ?, ?)
+  `).run(JSON.stringify({
+    identity: {
+      full_name: "Alice", email: { value: "a@b.c", sensitive: true },
+      phone: { value: "0", sensitive: true }, address: { value: "X", sensitive: true }, links: [],
+    },
+    summary: "Backend engineer.",
+    projects: [], experiences: [], proof_points: [],
+    skills: ["typescript", "postgres"],
+    preferences: { remote_only: true, locations: [] },
+    constraints: { visa_required: false },
+  }), now, now);
+
+  // co-hi: sum=15, score_100=100 → high tier
+  // co-mid: sum=10, score_100=50 → watch cap (xinrong_sum_lt_12)
+  db.$client.prepare("INSERT INTO companies (id, name, future_score_cache_json) VALUES (?, ?, ?)")
+    .run("co-hi", "Hi", makeCompanyCache(100, 3));
+  db.$client.prepare("INSERT INTO companies (id, name, future_score_cache_json) VALUES (?, ?, ?)")
+    .run("co-mid", "Mid", makeCompanyCache(50, 2));
+  for (const cid of ["co-hi", "co-mid"]) {
+    db.$client.prepare(`
+      INSERT INTO founders (id, company_id, name, quality_score_cache_json)
+      VALUES (?, ?, ?, ?)
+    `).run(`fo-${cid}`, cid, `Founder ${cid}`, JSON.stringify({
+      rubric_version: "v0.1.0", score_100: 60, raw_json: {},
+      evidence: ["x"], confidence: 0.7, missing_info: [],
+      prompt_version: "v1", model: "fixture-v1",
+      computed_at: now, ttl_until: now,
+    }));
+  }
+
+  const jdParsed = {
+    required_skills: ["typescript", "postgres"],
+    nice_to_have: [], seniority: "senior",
+    remote_policy: "remote", visa_sponsorship: "unknown", location: null,
+    responsibilities_summary: "Build features.",
+    signal_tokens: ["typescript", "postgres"],
+  };
+  db.$client.prepare(`
+    INSERT INTO roles (id, company_id, title, jd_text, jd_parsed_json, source)
+    VALUES ('ro-hi', 'co-hi', 'SWE', 'jd', ?, 'seed')
+  `).run(JSON.stringify(jdParsed));
+  db.$client.prepare(`
+    INSERT INTO roles (id, company_id, title, jd_text, jd_parsed_json, source)
+    VALUES ('ro-mid', 'co-mid', 'SWE', 'jd', ?, 'seed')
+  `).run(JSON.stringify(jdParsed));
+}
+
+function writeFitFixtures() {
+  const profileSummary = "Backend engineer.";
+  const skills = ["typescript", "postgres"];
+  const profilePP: string[] = [];
+  const jdSummary = "Build features.";
+  const required = ["typescript", "postgres"];
+
+  const fitPrompt = buildRoleFitSemanticPrompt({
+    profile_summary: profileSummary, profile_skills: skills,
+    profile_proof_points: profilePP, jd_summary: jdSummary,
+    jd_required_skills: required,
+  });
+  const fitHash = createHash("sha256").update(fitPrompt).digest("hex");
+  writeFileSync(join(fixDir, `opportunity.score.fit__${fitHash}.json`), JSON.stringify({
+    output: { score_100: 85, evidence: ["match"], confidence: 0.8 },
+    tokens_in: 100, tokens_out: 40,
+  }));
+
+  const riskPrompt = buildRiskFlagPrompt({
+    jd_summary: jdSummary,
+    profile_constraints: { visa_required: false },
+    profile_preferences: { remote_only: true },
+    role_remote_policy: "remote",
+    role_visa_sponsorship: "unknown",
+  });
+  const riskHash = createHash("sha256").update(riskPrompt).digest("hex");
+  writeFileSync(join(fixDir, `opportunity.score.risk__${riskHash}.json`), JSON.stringify({
+    output: { score_100: 5, evidence: ["clear"], confidence: 0.8 },
+    tokens_in: 100, tokens_out: 30,
+  }));
+}
+
+describe("feed.generate step", () => {
+  it("scores every role and writes opportunities with decision_status='feed'", async () => {
+    seedAll();
+    writeFitFixtures();
+
+    const router = new Router({
+      providers: { fixture: new FixtureProvider({ rootDir: fixDir }) },
+      tierBinding: { cheap: "fixture", strong: "fixture" },
+      mode: "fixture",
+    });
+    const registry = new StepRegistry();
+    registry.register(opportunityScoreStep({ router }));
+    registry.register(feedGenerateStep({ registry }));
+
+    const r = await runStepInline(registry, {
+      kind: "feed.generate",
+      input: { user_id: "u1", profile_id: "pr1", top_n: 10 },
+      request_id: randomUUID(),
+    });
+
+    expect((r.output as { roles_scored: number }).roles_scored).toBe(2);
+    const opps = openDb({ path: dbPath }).$client
+      .prepare("SELECT decision_status, effort_recommendation FROM opportunities ORDER BY id")
+      .all() as Array<{ decision_status: string; effort_recommendation: string }>;
+    expect(opps.length).toBe(2);
+    expect(opps.every((o) => o.decision_status === "feed")).toBe(true);
+    const midOpp = openDb({ path: dbPath }).$client
+      .prepare("SELECT effort_recommendation FROM opportunities WHERE role_id = 'ro-mid'")
+      .get() as { effort_recommendation: string };
+    expect(midOpp.effort_recommendation).toBe("watch");
+  });
+});

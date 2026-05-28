@@ -11,3 +11,4 @@ export * from "./seed_warmup.js";
 export * from "./opportunity_score.js";
 export * from "../prompts/role_fit_semantic.js";
 export * from "../prompts/risk_flag.js";
+export * from "./feed_generate.js";
