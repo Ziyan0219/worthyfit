@@ -1,11 +1,18 @@
-import { randomUUID, createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { openDb } from "@worthyfit/db";
 import type { StepDefinition } from "../step.js";
+import { applyPipelineEvent } from "../lib/apply_pipeline_event.js";
 
 const InputSchema = z.object({
   opportunity_id: z.string().min(1),
-  kind: z.enum(["decision_changed", "stage_changed", "thesis_generated", "outreach_drafted", "note_added"]),
+  kind: z.enum([
+    "decision_changed",
+    "stage_changed",
+    "thesis_generated",
+    "outreach_drafted",
+    "note_added",
+  ]),
   payload: z.record(z.unknown()),
 });
 const OutputSchema = z.object({
@@ -33,41 +40,23 @@ export function pipelineEventLogStep(): StepDefinition<PipelineEventLogInput, Pi
       `pipeline.event.log:${opportunity_id}:${kind}:${hashPayload(payload)}:${ctx?.request_id ?? ""}`,
     handler: async ({ input, ctx }) => {
       const db = openDb();
-      const id = randomUUID();
-      const auditId = randomUUID();
-      const now = new Date().toISOString();
-      const payloadJson = JSON.stringify(input.payload);
-
-      // Spec §6.3: pipeline_events insert + audit_logs insert MUST be in the
-      // same SQLite transaction so a failed audit cannot leave an orphan event.
+      // Spec §6.3 same-tx invariant is enforced by applyPipelineEvent's two
+      // inserts living inside one db.$client.transaction(). The helper is
+      // synchronous on purpose — better-sqlite3 transactions cannot await.
+      let event_id = "";
       const tx = db.$client.transaction(() => {
-        db.$client.prepare(`
-          INSERT INTO pipeline_events (id, opportunity_id, kind, payload_json, request_id, created_at)
-          VALUES (@id, @opp, @kind, @payload, @req, @now)
-        `).run({
-          id,
-          opp: input.opportunity_id,
+        const r = applyPipelineEvent(db.$client, {
+          opportunity_id: input.opportunity_id,
           kind: input.kind,
-          payload: payloadJson,
-          req: ctx.request_id,
-          now,
+          payload: input.payload,
+          request_id: ctx.request_id,
+          actor: "workflow",
         });
-        db.$client.prepare(`
-          INSERT INTO audit_logs
-            (id, actor, action, target_kind, target_id, payload_json, request_id, created_at)
-          VALUES (@id, 'workflow', @action, 'opportunity', @target, @payload, @req, @now)
-        `).run({
-          id: auditId,
-          action: `pipeline.event:${input.kind}`,
-          target: input.opportunity_id,
-          payload: payloadJson,
-          req: ctx.request_id,
-          now,
-        });
+        event_id = r.event_id;
       });
       tx();
 
-      return { output: { event_id: id }, cost_usd: 0 };
+      return { output: { event_id }, cost_usd: 0 };
     },
   };
 }
