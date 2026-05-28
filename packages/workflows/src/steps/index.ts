@@ -8,3 +8,6 @@ export * from "../prompts/company_enrich.js";
 export * from "./founder_enrich_strong.js";
 export * from "../prompts/founder_enrich.js";
 export * from "./seed_warmup.js";
+export * from "./opportunity_score.js";
+export * from "../prompts/role_fit_semantic.js";
+export * from "../prompts/risk_flag.js";
