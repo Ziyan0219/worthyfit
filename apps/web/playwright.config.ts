@@ -1,4 +1,7 @@
 import { defineConfig } from "@playwright/test";
+import { resolve } from "node:path";
+
+const playwrightDatabaseUrl = `file:${resolve(process.cwd(), ".playwright", "worthyfit.db")}`;
 
 // We run two suite shapes from this config:
 // - e2e/smoke.spec.ts          → navigation smoke against `pnpm dev`
@@ -26,6 +29,7 @@ export default defineConfig({
       WORTHYFIT_LLM_MODE: "fixture",
       CHEAP_PROVIDER: "fixture",
       STRONG_PROVIDER: "fixture",
+      DATABASE_URL: playwrightDatabaseUrl,
     },
   },
 });

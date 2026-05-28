@@ -9,7 +9,7 @@
     "start": "next start",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:safety": "vitest run --dir e2e/safety && playwright test e2e/safety.spec.ts",
+    "test:safety": "pnpm --dir ../.. --filter @worthyfit/workflows test -- --run test/safety/no_fabrication.test.ts test/safety/no_send_button.test.ts test/safety/xinrong_threshold.test.ts && playwright test e2e/safety.spec.ts",
     "typecheck": "tsc --noEmit",
     "lint": "next lint"
   },
