@@ -6,7 +6,7 @@ import {
   SchemaValidationError,
   WorthyfitError,
 } from "@worthyfit/shared";
-import { openDb } from "@worthyfit/db";
+import { openDb, enqueueJob } from "@worthyfit/db";
 import type { Router } from "@worthyfit/ai";
 import type { StepDefinition } from "../step.js";
 import { RESUME_PARSE_PROMPT_VERSION, buildResumeParsePrompt } from "../prompts/resume_parse.js";
@@ -83,6 +83,9 @@ export function resumeParseStep(deps: { router: Router }): StepDefinition<Resume
       const profile_version = existing ? existing.profile_version + 1 : 1;
       const now = new Date().toISOString();
       const parser_model = r.model;
+      // Hoist the canonical parsed_json string once so the column write and
+      // the spec §4.2 resume.normalize idempotency-key hash share one form.
+      const parsedJson = JSON.stringify(parsed.data);
 
       if (existing) {
         db.$client.prepare(`
@@ -97,7 +100,7 @@ export function resumeParseStep(deps: { router: Router }): StepDefinition<Resume
           WHERE id=@id
         `).run({
           id: input.profile_id,
-          parsed: JSON.stringify(parsed.data),
+          parsed: parsedJson,
           pv: RESUME_PARSE_PROMPT_VERSION,
           model: parser_model,
           cost: r.cost_usd,
@@ -117,13 +120,25 @@ export function resumeParseStep(deps: { router: Router }): StepDefinition<Resume
           id: input.profile_id,
           user: input.user_id,
           text: resumeText,
-          parsed: JSON.stringify(parsed.data),
+          parsed: parsedJson,
           pv: RESUME_PARSE_PROMPT_VERSION,
           model: parser_model,
           cost: r.cost_usd,
           now,
         });
       }
+
+      // Chain resume.normalize so /onboard's asset-review surface lights up
+      // once parse completes. enqueueJob uses INSERT OR IGNORE on the
+      // idempotency_key — re-running resume.parse with unchanged bytes is
+      // a no-op for the normalize side.
+      const parsedJsonHash = createHash("sha256").update(parsedJson).digest("hex");
+      await enqueueJob({
+        kind: "resume.normalize",
+        input: { profile_id: input.profile_id },
+        idempotency_key: `resume.normalize:${input.profile_id}:${parsedJsonHash}`,
+        request_id: ctx.request_id,
+      });
 
       return {
         output: {

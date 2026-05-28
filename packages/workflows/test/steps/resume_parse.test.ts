@@ -101,4 +101,49 @@ describe("resume.parse step", () => {
     expect(first.from_cache).toBe(false);
     expect(second.from_cache).toBe(true);
   });
+
+  it("enqueues resume.normalize on success carrying profile_id + request_id, and is itself idempotent", async () => {
+    const resumeText = "Alice Engineer — Postgres + TypeScript. Talk at PgConf 2024.";
+    const { file_asset_id, sha256 } = await makeFileAsset(resumeText);
+    writeResumeParseFixture(fixDir, sha256);
+
+    openDb({ path: dbPath }).$client
+      .prepare("INSERT INTO users (id, created_at) VALUES (?, ?)")
+      .run("user-norm", new Date().toISOString());
+
+    const registry = new StepRegistry();
+    registry.register(resumeParseStep({ router: buildRouter() }));
+
+    const requestId = randomUUID();
+    await runStepInline(registry, {
+      kind: "resume.parse",
+      input: { profile_id: "prof-norm", user_id: "user-norm", file_asset_id },
+      request_id: requestId,
+    });
+
+    // 1. Exactly one resume.normalize job was enqueued, carrying profile_id + request_id.
+    const jobs = openDb({ path: dbPath }).$client
+      .prepare("SELECT kind, input_json, request_id, idempotency_key FROM jobs WHERE kind = 'resume.normalize'")
+      .all() as Array<{ kind: string; input_json: string; request_id: string; idempotency_key: string }>;
+    expect(jobs.length).toBe(1);
+    const job = jobs[0]!;
+    const enqueuedInput = JSON.parse(job.input_json);
+    expect(enqueuedInput.profile_id).toBe("prof-norm");
+    expect(job.request_id).toBe(requestId);
+    // Spec §4.2 key shape: resume.normalize:{profile_id}:{parsed_json_hash}
+    expect(job.idempotency_key).toMatch(/^resume\.normalize:prof-norm:[0-9a-f]{64}$/);
+
+    // 2. Re-running resume.parse with the same input must NOT duplicate the
+    //    normalize enqueue. Plan-2's step_results cache short-circuits the
+    //    handler; even if a future refactor moves the chain outside the cache,
+    //    enqueueJob uses INSERT OR IGNORE on idempotency_key.
+    await runStepInline(registry, {
+      kind: "resume.parse",
+      input: { profile_id: "prof-norm", user_id: "user-norm", file_asset_id },
+      request_id: randomUUID(),
+    });
+    const jobsAfter = openDb({ path: dbPath }).$client
+      .prepare("SELECT id FROM jobs WHERE kind = 'resume.normalize'").all();
+    expect(jobsAfter.length).toBe(1);
+  });
 });
