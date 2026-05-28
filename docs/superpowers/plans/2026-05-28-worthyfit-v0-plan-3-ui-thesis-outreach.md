@@ -31,99 +31,49 @@ Plan 3 review caught two cross-cutting bugs that Phase 1+ tasks otherwise re-int
 
 - [ ] **Step 1: Write the failing test (extend existing)**
 
-The existing `resume_parse.test.ts` already has its `beforeEach`/`afterEach` blocks for SQLite + fixture-dir setup (mirroring Plan 2 patterns). Add this third test alongside them — it does its own per-test seeding so it is fully self-contained:
+Reuse the test helpers already present in `packages/workflows/test/steps/resume_parse.test.ts` — specifically `makeFileAsset(text)` (it computes the sha256, writes the file under `storageDir`, and calls `recordFileAsset` with the full `{ kind, sha256, storage_path, bytes_size }` payload) and `writeResumeParseFixture(fixDir, sha256)` from `test/_fixtures/resume_parse_fixture.ts` (it writes a deterministic Career Asset Profile keyed on the sha256-of-resume-text — which is what the step uses as `input_hash`). The third test slots into the existing `describe("resume.parse step", ...)` block:
 
 ```ts
-import { describe, it, expect } from "vitest";
-import { randomUUID, createHash } from "node:crypto";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { writeFileSync } from "node:fs";
-import { openDb, recordFileAsset } from "@worthyfit/db";
-import { FixtureProvider, Router } from "@worthyfit/ai";
-import { StepRegistry, runStepInline, resumeParseStep } from "../../src/index.js";
-import { buildResumeParsePrompt, RESUME_PARSE_PROMPT_VERSION } from "../../src/prompts/resume_parse.js";
+it("enqueues resume.normalize on success carrying profile_id + request_id, and is itself idempotent", async () => {
+  const resumeText = "Alice Engineer — Postgres + TypeScript. Talk at PgConf 2024.";
+  const { file_asset_id, sha256 } = await makeFileAsset(resumeText);
+  writeResumeParseFixture(fixDir, sha256);
 
-// dbPath / fixDir come from the file-level beforeEach already in resume_parse.test.ts.
+  openDb({ path: dbPath }).$client
+    .prepare("INSERT INTO users (id, created_at) VALUES (?, ?)")
+    .run("user-norm", new Date().toISOString());
 
-it("enqueues resume.normalize on success with the same profile_id and request_id", async () => {
-  const db = openDb({ path: dbPath });
-  const now = new Date().toISOString();
-
-  // 1. Seed user + empty career_profiles row (resume.parse will populate it).
-  const userId = "u1";
-  const profileId = "pr1";
-  db.$client.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").run(userId, now);
-  db.$client.prepare(`
-    INSERT INTO career_profiles (id, user_id, profile_version, raw_resume_text, parsed_json,
-                                 parser_prompt_version, parser_model, parser_cost_usd, created_at, updated_at)
-    VALUES (?, ?, 0, '', '{}', '', 'pending', 0, ?, ?)
-  `).run(profileId, userId, now, now);
-
-  // 2. Stage the source resume bytes + file_assets row (matches /onboard path).
-  const resumeText = "Alice — Backend engineer. Postgres + TypeScript. Talk at PgConf 2024.";
-  const resumePath = join(tmpdir(), `wf-rp-resume-${Date.now()}.txt`);
-  writeFileSync(resumePath, resumeText);
-  const asset = await recordFileAsset({
-    kind: "resume_pdf",  // the kind is informational; bytes are what the step reads.
-    storage_path: resumePath,
-    bytes_size: Buffer.byteLength(resumeText),
-  });
-  const fileAssetId = asset.id;
-
-  // 3. Author a fixture matching the exact prompt resume.parse will build.
-  const prompt = buildResumeParsePrompt({ raw_resume_text: resumeText });
-  const hash = createHash("sha256").update(prompt).digest("hex");
-  const parsedOutput = {
-    identity: {
-      full_name: "Alice",
-      email: { value: "a@b.c", sensitive: true },
-      phone: { value: "", sensitive: true },
-      address: { value: "", sensitive: true },
-      links: [],
-    },
-    summary: "Backend engineer.",
-    projects: [], experiences: [],
-    proof_points: ["talk at PgConf 2024"],
-    skills: ["typescript", "postgres"],
-    preferences: { remote_only: true, locations: [] },
-    constraints: { visa_required: false },
-  };
-  writeFileSync(join(fixDir, `resume.parse__${hash}.json`), JSON.stringify({
-    output: parsedOutput, tokens_in: 400, tokens_out: 200,
-  }));
-
-  // 4. Run resume.parse end-to-end.
-  const router = new Router({
-    providers: { fixture: new FixtureProvider({ rootDir: fixDir }) },
-    tierBinding: { cheap: "fixture", strong: "fixture" }, mode: "fixture",
-  });
   const registry = new StepRegistry();
-  registry.register(resumeParseStep({ router }));
+  registry.register(resumeParseStep({ router: buildRouter() }));
+
   const requestId = randomUUID();
   await runStepInline(registry, {
     kind: "resume.parse",
-    input: { profile_id: profileId, user_id: userId, file_asset_id: fileAssetId },
+    input: { profile_id: "prof-norm", user_id: "user-norm", file_asset_id },
     request_id: requestId,
   });
 
-  // 5. Assert: exactly one resume.normalize job was enqueued, carrying through profile_id + request_id.
+  // 1. Exactly one resume.normalize job was enqueued, carrying profile_id + request_id.
   const jobs = openDb({ path: dbPath }).$client
     .prepare("SELECT kind, input_json, request_id, idempotency_key FROM jobs WHERE kind = 'resume.normalize'")
     .all() as Array<{ kind: string; input_json: string; request_id: string; idempotency_key: string }>;
   expect(jobs.length).toBe(1);
   const enqueuedInput = JSON.parse(jobs[0].input_json);
-  expect(enqueuedInput.profile_id).toBe(profileId);
+  expect(enqueuedInput.profile_id).toBe("prof-norm");
   expect(jobs[0].request_id).toBe(requestId);
-  // Spec §4.2: resume.normalize:{profile_id}:{parsed_json_hash}
-  expect(jobs[0].idempotency_key).toMatch(/^resume\.normalize:pr1:[0-9a-f]{64}$/);
+  // Spec §4.2 key shape: resume.normalize:{profile_id}:{parsed_json_hash}
+  expect(jobs[0].idempotency_key).toMatch(/^resume\.normalize:prof-norm:[0-9a-f]{64}$/);
 
-  // 6. Idempotency: re-running resume.parse must NOT enqueue a duplicate
-  //    resume.normalize (enqueueJob uses INSERT OR IGNORE on idempotency_key).
+  // 2. Re-running resume.parse with the same input must NOT duplicate the
+  //    normalize enqueue. The Plan-2 step_results cache short-circuits the
+  //    handler (so the second run does not call enqueueJob at all); even if
+  //    a future refactor moves the chain outside the cache, enqueueJob uses
+  //    INSERT OR IGNORE on idempotency_key, so a second call with the same
+  //    parsed_json_hash is a no-op.
   await runStepInline(registry, {
     kind: "resume.parse",
-    input: { profile_id: profileId, user_id: userId, file_asset_id: fileAssetId },
-    request_id: randomUUID(),  // new request, same input → same parsed_json_hash → same key
+    input: { profile_id: "prof-norm", user_id: "user-norm", file_asset_id },
+    request_id: randomUUID(),
   });
   const jobsAfter = openDb({ path: dbPath }).$client
     .prepare("SELECT id FROM jobs WHERE kind = 'resume.normalize'").all();
@@ -131,13 +81,29 @@ it("enqueues resume.normalize on success with the same profile_id and request_id
 });
 ```
 
+No new imports needed — `randomUUID`, `runStepInline`, `StepRegistry`, `resumeParseStep`, `openDb`, `makeFileAsset`, `writeResumeParseFixture`, and `buildRouter` are already in scope from the existing file header.
+
 - [ ] **Step 2: Implement chaining**
 
-At the end of the `resume.parse` handler, after the `career_profiles` write and the version bump succeed:
+In `packages/workflows/src/steps/resume_parse.ts`, add `enqueueJob` to the `@worthyfit/db` import (alongside `openDb`) and append the chained enqueue at the end of the `handler` — after both the INSERT/UPDATE branches into `career_profiles` complete, just before the `return` statement.
+
+The canonical JSON we hash for the normalize idempotency key is the same `JSON.stringify(parsed.data)` string the step already writes into `career_profiles.parsed_json`. Compute it once into a local `parsedJson` variable, use it for both the column write and the hash:
 
 ```ts
-import { enqueueJob } from "@worthyfit/db";
-// ...
+// near the top of the handler — already imported in Plan 2:
+import { createHash } from "node:crypto";
+// extend the existing db import:
+import { openDb, enqueueJob } from "@worthyfit/db";
+
+// Inside the handler, AFTER `parsed.success` is true, hoist the JSON string
+// so the column write and the hash share one canonical form:
+const parsedJson = JSON.stringify(parsed.data);
+// In Plan 2's two existing branches, replace `JSON.stringify(parsed.data)`
+// inside the `parsed:` bind param with the hoisted `parsedJson` variable.
+// (Two-line refactor — one line per branch.)
+
+// AFTER the INSERT/UPDATE branch completes, BEFORE `return`:
+const parsedJsonHash = createHash("sha256").update(parsedJson).digest("hex");
 await enqueueJob({
   kind: "resume.normalize",
   input: { profile_id: input.profile_id },
@@ -146,7 +112,7 @@ await enqueueJob({
 });
 ```
 
-`parsedJsonHash` is the sha256 of the canonical `parsed_json` string the step already computes for its own idempotency check (spec §4.2 row for `resume.normalize`).
+Spec §4.2 row for `resume.normalize`: `resume.normalize:{profile_id}:{parsed_json_hash}`. `enqueueJob` uses `INSERT OR IGNORE` on `idempotency_key`, so re-running `resume.parse` against an unchanged resume is a no-op for the normalize chain.
 
 - [ ] **Step 3: Run, expect pass**
 
