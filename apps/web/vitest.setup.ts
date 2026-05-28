@@ -1,4 +1,10 @@
 import "@testing-library/jest-dom/vitest";
+import { afterEach } from "vitest";
+import { cleanup } from "@testing-library/react";
+
+afterEach(() => {
+  cleanup();
+});
 
 // Default to fixture-mode AI router during unit tests. Individual tests can
 // override by setting CHEAP_PROVIDER / STRONG_PROVIDER explicitly before
