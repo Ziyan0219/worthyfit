@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { openDb } from "@worthyfit/db";
-import { getOrCreateDefaultUserId } from "../onboard/actions.js";
-import { PipelineBoard, type PipelineCard, type PipelineStage } from "./board.js";
+import { getOrCreateDefaultUserId } from "../onboard/actions";
+import { PipelineBoard, type PipelineCard, type PipelineStage } from "./board";
 
 export const dynamic = "force-dynamic";
 

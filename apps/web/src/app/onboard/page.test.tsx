@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { UploadForm, CONSENT_TEXT } from "./upload-form.js";
+import { UploadForm, CONSENT_TEXT } from "./upload-form";
 
 describe("/onboard upload form", () => {
   it("renders the spec §11.4 consent text", () => {

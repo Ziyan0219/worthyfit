@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { Database } from "better-sqlite3";
+import type { DrizzleClient } from "@worthyfit/db";
+
+// The better-sqlite3 Database type — exposed via the drizzle client's $client.
+// Importing it this way avoids needing @types/better-sqlite3 in workflows.
+type SqliteClient = DrizzleClient["$client"];
 
 export type PipelineEventKind =
   | "decision_changed"
@@ -25,7 +29,7 @@ export type ApplyPipelineEventOpts = {
  * (or to wrap) a db.$client.transaction().
  */
 export function applyPipelineEvent(
-  client: Database,
+  client: SqliteClient,
   opts: ApplyPipelineEventOpts,
 ): { event_id: string; audit_id: string } {
   const event_id = randomUUID();

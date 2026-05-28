@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { openDb } from "@worthyfit/db";
-import { getOrCreateDefaultUserId } from "./onboard/actions.js";
+import { getOrCreateDefaultUserId } from "./onboard/actions";
 
 export const dynamic = "force-dynamic";
 

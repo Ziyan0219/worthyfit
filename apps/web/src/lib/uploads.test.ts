@@ -5,7 +5,7 @@ import { existsSync, readFileSync, rmSync, mkdirSync, unlinkSync } from "node:fs
 import { createHash } from "node:crypto";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { openDb, closeDb } from "@worthyfit/db";
-import { saveResumePdf } from "./uploads.js";
+import { saveResumePdf } from "./uploads";
 
 let dbPath: string;
 let storageDir: string;

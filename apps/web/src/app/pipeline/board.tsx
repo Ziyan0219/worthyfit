@@ -2,7 +2,7 @@
 
 import { useTransition, type DragEvent } from "react";
 import Link from "next/link";
-import { setStage } from "../opportunities/[id]/actions.js";
+import { setStage } from "../opportunities/[id]/actions";
 
 export type PipelineStage =
   | "not_started"

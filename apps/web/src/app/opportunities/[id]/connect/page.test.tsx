@@ -13,8 +13,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import ConnectPage from "./page.js";
-import * as actions from "./actions.js";
+import ConnectPage from "./page";
+import * as actions from "./actions";
 
 const USER_ID = "default-user-v0";
 let dbPath: string;

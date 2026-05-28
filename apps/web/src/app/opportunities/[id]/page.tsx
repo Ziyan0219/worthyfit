@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { openDb } from "@worthyfit/db";
-import { getOrCreateDefaultUserId } from "../../onboard/actions.js";
-import { ScorePanel, type ScoreRow } from "./score-panel.js";
+import { getOrCreateDefaultUserId } from "../../onboard/actions";
+import { ScorePanel, type ScoreRow } from "./score-panel";
 
 export const dynamic = "force-dynamic";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { JobStatus } from "../api/jobs/route.js";
+import type { JobStatus } from "../api/jobs/route";
 
 const TERMINAL = new Set(["completed", "dead", "failed"]);
 

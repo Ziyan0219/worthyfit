@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { ScorePanel, type ScoreRow } from "./score-panel.js";
+import { ScorePanel, type ScoreRow } from "./score-panel";
 
 function makeXinrong() {
   return JSON.stringify({

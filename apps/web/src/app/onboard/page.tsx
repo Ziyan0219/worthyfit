@@ -1,8 +1,8 @@
 import { openDb } from "@worthyfit/db";
-import { getOrCreateDefaultUserId } from "./actions.js";
-import { UploadForm } from "./upload-form.js";
-import { ParseStatus } from "./parse-status.js";
-import { AssetsReview, type ProfileAssetRow } from "./assets-review.js";
+import { getOrCreateDefaultUserId } from "./actions";
+import { UploadForm } from "./upload-form";
+import { ParseStatus } from "./parse-status";
+import { AssetsReview, type ProfileAssetRow } from "./assets-review";
 
 export const dynamic = "force-dynamic";
 

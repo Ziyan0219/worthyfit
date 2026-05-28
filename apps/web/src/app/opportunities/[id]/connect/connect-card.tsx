@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { draftOutreach, setOutreachStatus } from "./actions.js";
+import { draftOutreach, setOutreachStatus } from "./actions";
 
 export type TargetView = {
   id: string;

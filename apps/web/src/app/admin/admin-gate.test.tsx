@@ -7,7 +7,7 @@ const { notFoundMock } = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ notFound: notFoundMock }));
 
-import AdminLayout from "./layout.js";
+import AdminLayout from "./layout";
 
 let saved: string | undefined;
 

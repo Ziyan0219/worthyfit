@@ -7,8 +7,8 @@ import { openDb, closeDb } from "@worthyfit/db";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { setDecision, setStage } from "./actions.js";
-import * as actions from "./actions.js";
+import { setDecision, setStage } from "./actions";
+import * as actions from "./actions";
 
 let dbPath: string;
 

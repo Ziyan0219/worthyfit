@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { FeedBoard, type FeedCard } from "./feed-board.js";
-import { Warming, WARMING_COPY } from "./warming.js";
+import { FeedBoard, type FeedCard } from "./feed-board";
+import { Warming, WARMING_COPY } from "./warming";
 
 describe("/feed warming view", () => {
   it("renders the spec §7 warming copy", () => {

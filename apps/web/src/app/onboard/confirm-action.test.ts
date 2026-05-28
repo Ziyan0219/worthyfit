@@ -7,7 +7,7 @@ import { openDb, closeDb } from "@worthyfit/db";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { confirmAsset } from "./confirm-action.js";
+import { confirmAsset } from "./confirm-action";
 
 let dbPath: string;
 

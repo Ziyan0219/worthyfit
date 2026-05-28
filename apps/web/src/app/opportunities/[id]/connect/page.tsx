@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { openDb } from "@worthyfit/db";
-import { getOrCreateDefaultUserId } from "../../../onboard/actions.js";
-import { ConnectCard, type TargetView } from "./connect-card.js";
-import { FindConnections } from "./find-connections.js";
+import { getOrCreateDefaultUserId } from "../../../onboard/actions";
+import { ConnectCard, type TargetView } from "./connect-card";
+import { FindConnections } from "./find-connections";
 
 export const dynamic = "force-dynamic";
 

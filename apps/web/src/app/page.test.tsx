@@ -13,7 +13,7 @@ const { redirectMock } = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: redirectMock }));
 
-import Home from "./page.js";
+import Home from "./page";
 
 let dbPath: string;
 

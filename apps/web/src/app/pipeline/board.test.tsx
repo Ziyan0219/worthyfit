@@ -8,7 +8,7 @@ import { openDb, closeDb } from "@worthyfit/db";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { PipelineBoard, STAGES, type PipelineCard } from "./board.js";
+import { PipelineBoard, STAGES, type PipelineCard } from "./board";
 
 let dbPath: string;
 

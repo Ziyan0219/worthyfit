@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { enqueueJob, openDb, writeAuditLog } from "@worthyfit/db";
-import { saveResumePdf } from "../../lib/uploads.js";
+import { saveResumePdf } from "../../lib/uploads";
 
 const DEFAULT_USER_ID = "default-user-v0";
 

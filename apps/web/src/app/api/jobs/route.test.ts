@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { existsSync, unlinkSync } from "node:fs";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { openDb, closeDb, enqueueJob } from "@worthyfit/db";
-import { GET } from "./route.js";
+import { GET } from "./route";
 
 let dbPath: string;
 

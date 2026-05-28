@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { openDb } from "@worthyfit/db";
-import { getOrCreateDefaultUserId } from "../../../onboard/actions.js";
-import { enqueueThesisDraft } from "./actions.js";
+import { getOrCreateDefaultUserId } from "../../../onboard/actions";
+import { enqueueThesisDraft } from "./actions";
 
 export const dynamic = "force-dynamic";
 

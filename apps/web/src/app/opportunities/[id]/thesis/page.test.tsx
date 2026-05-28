@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import ThesisPage from "./page.js";
+import ThesisPage from "./page";
 
 const USER_ID = "default-user-v0";
 let dbPath: string;

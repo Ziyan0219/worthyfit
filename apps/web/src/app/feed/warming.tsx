@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { refreshFeed } from "./actions.js";
+import { refreshFeed } from "./actions";
 
 export const WARMING_COPY = "Warming up your feed — happens once.";
 

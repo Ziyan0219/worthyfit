@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { suggestConnections } from "./actions.js";
+import { suggestConnections } from "./actions";
 
 export function FindConnections({ opportunityId }: { opportunityId: string }) {
   const [pending, startTransition] = useTransition();

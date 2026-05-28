@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getRunner } from "./runner.js";
+import { getRunner } from "./runner";
 
 describe("apps/web runner singleton", () => {
   it("returns the same instance on repeat calls (no double-start)", () => {

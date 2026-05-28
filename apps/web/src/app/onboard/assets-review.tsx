@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { confirmAsset } from "./confirm-action.js";
+import { confirmAsset } from "./confirm-action";
 
 export type ProfileAssetRow = {
   id: string;

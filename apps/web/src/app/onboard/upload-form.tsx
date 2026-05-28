@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ChangeEvent } from "react";
-import { uploadResume } from "./actions.js";
+import { uploadResume } from "./actions";
 
 export const CONSENT_TEXT =
   "Your resume text will be sent to the AI provider to extract structure. Review and edit before saving.";

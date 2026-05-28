@@ -1,7 +1,7 @@
 import { openDb, getFlag } from "@worthyfit/db";
-import { getOrCreateDefaultUserId } from "../onboard/actions.js";
-import { FeedBoard, type FeedCard } from "./feed-board.js";
-import { Warming } from "./warming.js";
+import { getOrCreateDefaultUserId } from "../onboard/actions";
+import { FeedBoard, type FeedCard } from "./feed-board";
+import { Warming } from "./warming";
 
 export const dynamic = "force-dynamic";
 
