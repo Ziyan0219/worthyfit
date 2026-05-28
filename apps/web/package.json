@@ -7,8 +7,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "echo 'unit tests live in packages/'",
+    "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:safety": "vitest run --dir e2e/safety && playwright test e2e/safety.spec.ts",
     "typecheck": "tsc --noEmit",
     "lint": "next lint"
   },
@@ -18,13 +19,22 @@
     "react-dom": "19.0.0-rc-66855b96-20241106",
     "@worthyfit/shared": "workspace:*",
     "@worthyfit/db": "workspace:*",
-    "@worthyfit/ai": "workspace:*"
+    "@worthyfit/ai": "workspace:*",
+    "@worthyfit/scoring": "workspace:*",
+    "@worthyfit/workflows": "workspace:*",
+    "zod": "3.23.8"
   },
   "devDependencies": {
     "typescript": "5.5.4",
     "@types/node": "20.16.10",
     "@types/react": "18.3.10",
     "@types/react-dom": "18.3.0",
-    "@playwright/test": "1.47.2"
+    "@playwright/test": "1.47.2",
+    "vitest": "2.1.1",
+    "jsdom": "25.0.1",
+    "@testing-library/react": "16.0.1",
+    "@testing-library/dom": "10.4.0",
+    "@testing-library/jest-dom": "6.5.0",
+    "@vitejs/plugin-react": "4.3.2"
   }
 }
