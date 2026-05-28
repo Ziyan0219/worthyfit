@@ -1,0 +1,6 @@
+[
+  { "id": "fo-anchor-ceo", "company_id": "co-anchor", "name": "Renata Park", "linkedin": "https://linkedin.com/in/rpark", "signal_notes": "Ex-VP Storage at MajorCloud; shipped 3 generations of S3-class systems; quoted in InfoQ on durability/latency tradeoffs." },
+  { "id": "fo-mosaic-cto", "company_id": "co-mosaic", "name": "Hannes Voss", "linkedin": "https://linkedin.com/in/hvoss", "signal_notes": "Built distributed tracing tooling internally at HyperscaleCo; modest public footprint; one well-cited paper on causal logs." },
+  { "id": "fo-leverage-ceo", "company_id": "co-leverage", "name": "Iris Cho", "linkedin": "https://linkedin.com/in/icho", "signal_notes": "First-time founder; OSS contributions to a popular Python ML lib; no public talks." },
+  { "id": "fo-tinker-ceo", "company_id": "co-tinker", "name": "Jules Adler", "linkedin": "https://linkedin.com/in/jadler", "signal_notes": "Solo founder; sells modest consumer apps; one prior failed startup mentioned in a blog post." }
+]
