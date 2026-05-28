@@ -133,19 +133,23 @@ function writeFitFixtures() {
   }));
 }
 
+function makeRunner() {
+  const router = new Router({
+    providers: { fixture: new FixtureProvider({ rootDir: fixDir }) },
+    tierBinding: { cheap: "fixture", strong: "fixture" },
+    mode: "fixture",
+  });
+  const registry = new StepRegistry();
+  registry.register(opportunityScoreStep({ router }));
+  registry.register(feedGenerateStep({ registry }));
+  return registry;
+}
+
 describe("feed.generate step", () => {
   it("scores every role and writes opportunities with decision_status='feed'", async () => {
     seedAll();
     writeFitFixtures();
-
-    const router = new Router({
-      providers: { fixture: new FixtureProvider({ rootDir: fixDir }) },
-      tierBinding: { cheap: "fixture", strong: "fixture" },
-      mode: "fixture",
-    });
-    const registry = new StepRegistry();
-    registry.register(opportunityScoreStep({ router }));
-    registry.register(feedGenerateStep({ registry }));
+    const registry = makeRunner();
 
     const r = await runStepInline(registry, {
       kind: "feed.generate",
@@ -163,5 +167,54 @@ describe("feed.generate step", () => {
       .prepare("SELECT effort_recommendation FROM opportunities WHERE role_id = 'ro-mid'")
       .get() as { effort_recommendation: string };
     expect(midOpp.effort_recommendation).toBe("watch");
+  });
+
+  it("top_n limits how many opportunities end up with decision_status='feed' — the rest go to 'watching'", async () => {
+    seedAll();
+    writeFitFixtures();
+    const registry = makeRunner();
+
+    const r = await runStepInline(registry, {
+      kind: "feed.generate",
+      input: { user_id: "u1", profile_id: "pr1", top_n: 1 },
+      request_id: randomUUID(),
+    });
+
+    // top_n=1 → exactly one 'feed', one 'watching'.
+    expect((r.output as { top_opportunity_ids: string[] }).top_opportunity_ids.length).toBe(1);
+    const counts = openDb({ path: dbPath }).$client
+      .prepare("SELECT decision_status, COUNT(*) AS n FROM opportunities GROUP BY decision_status")
+      .all() as Array<{ decision_status: string; n: number }>;
+    const cmap = Object.fromEntries(counts.map((c) => [c.decision_status, c.n]));
+    expect(cmap["feed"]).toBe(1);
+    expect(cmap["watching"]).toBe(1);
+
+    // The 'feed' winner must be the higher-scored role (ro-hi: Xinrong sum=15).
+    const feedRoleRow = openDb({ path: dbPath }).$client
+      .prepare("SELECT role_id FROM opportunities WHERE decision_status='feed'")
+      .get() as { role_id: string };
+    expect(feedRoleRow.role_id).toBe("ro-hi");
+  });
+
+  it("idempotency key includes profile_version and top_n so cache does not stale-share results", async () => {
+    seedAll();
+    writeFitFixtures();
+    const registry = makeRunner();
+    const def = registry.get("feed.generate");
+
+    const base = { user_id: "u1", profile_id: "pr1", top_n: 10 } as const;
+    const k1 = def.idempotencyKey(base);
+    const k2 = def.idempotencyKey({ ...base, top_n: 1 });
+    expect(k1).not.toBe(k2);
+
+    // bumping profile_version must change the key.
+    openDb({ path: dbPath }).$client
+      .prepare("UPDATE career_profiles SET profile_version = profile_version + 1 WHERE id = 'pr1'")
+      .run();
+    const k3 = def.idempotencyKey(base);
+    expect(k3).not.toBe(k1);
+
+    // profile_id must appear in the key.
+    expect(k1).toContain("pr1");
   });
 });

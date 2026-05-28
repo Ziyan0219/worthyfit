@@ -28,8 +28,18 @@ export function feedGenerateStep(deps: { registry: StepRegistry }): StepDefiniti
     inputSchema: InputSchema,
     outputSchema: OutputSchema,
     tierHint: "cheap",
-    idempotencyKey: ({ user_id }) =>
-      `feed.generate:${user_id}:${utcDate()}:${RUBRIC_VERSION}`,
+    // Key must include every input that can change the result. Without
+    // profile_version, a resume edit on the same day would silently return
+    // the prior feed from step_results. Without top_n, callers asking for a
+    // larger feed would get the cached smaller one. profile_id is included
+    // for the same reason (a user might have multiple profiles in v1).
+    idempotencyKey: ({ user_id, profile_id, top_n }) => {
+      const row = openDb().$client
+        .prepare("SELECT profile_version FROM career_profiles WHERE id = ?")
+        .get(profile_id) as { profile_version: number } | undefined;
+      const v = row?.profile_version ?? 0;
+      return `feed.generate:${user_id}:${profile_id}:v${v}:n${top_n}:${utcDate()}:${RUBRIC_VERSION}`;
+    },
     handler: async ({ input, ctx }) => {
       const db = openDb();
       const roles = db.$client.prepare("SELECT id FROM roles ORDER BY id").all() as Array<{ id: string }>;
@@ -48,12 +58,29 @@ export function feedGenerateStep(deps: { registry: StepRegistry }): StepDefiniti
 
       scored.sort((a, b) => b.final_score - a.final_score);
       const top = scored.slice(0, input.top_n);
+      const topIds = new Set(top.map((s) => s.opp_id));
       const now = new Date().toISOString();
-      for (const s of top) {
-        db.$client
-          .prepare("UPDATE opportunities SET decision_status='feed', updated_at=? WHERE id=?")
-          .run(now, s.opp_id);
-      }
+
+      // top_n must actually limit what the UI sees as "feed". opportunity.score
+      // inserts new rows with the schema default decision_status='feed'; if we
+      // only promoted the top N (a no-op), every scored role would still show
+      // up in the Daily Worthy Feed. So we explicitly demote non-top scored
+      // opportunities to 'watching' and (re-)promote the top N to 'feed'.
+      //
+      // We only touch rows that are currently 'feed' or 'watching' — those
+      // are the system-managed states. User-driven transitions to
+      // low_cost_apply/deep_apply/skipped are preserved.
+      const tx = db.$client.transaction(() => {
+        for (const s of scored) {
+          const wantFeed = topIds.has(s.opp_id);
+          db.$client.prepare(`
+            UPDATE opportunities
+            SET decision_status = @target, updated_at = @now
+            WHERE id = @id AND decision_status IN ('feed', 'watching')
+          `).run({ id: s.opp_id, target: wantFeed ? "feed" : "watching", now });
+        }
+      });
+      tx();
 
       return {
         output: {
