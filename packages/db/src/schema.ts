@@ -255,3 +255,12 @@ export const runtime_flags = sqliteTable("runtime_flags", {
   value: text("value").notNull(),
   updated_at: text("updated_at").notNull(),
 });
+
+export const step_results = sqliteTable("step_results", {
+  idempotency_key: text("idempotency_key").primaryKey(),
+  step_kind: text("step_kind").notNull(),
+  output_json: text("output_json").notNull(),
+  cost_usd: real("cost_usd").notNull().default(0),
+  request_id: text("request_id").notNull(),
+  created_at: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
+});
