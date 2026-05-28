@@ -14,9 +14,14 @@
   },
   "dependencies": {
     "@worthyfit/shared": "workspace:*",
+    "@worthyfit/db": "workspace:*",
+    "@worthyfit/ai": "workspace:*",
+    "@worthyfit/scoring": "workspace:*",
     "zod": "3.23.8"
   },
   "devDependencies": {
+    "drizzle-orm": "0.34.0",
+    "better-sqlite3": "11.3.0",
     "typescript": "5.5.4",
     "vitest": "2.1.1"
   }

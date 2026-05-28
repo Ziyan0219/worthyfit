@@ -1,1 +1,3 @@
-export const VERSION = "0.0.0-plan1";
+export const VERSION = "0.0.0-plan2";
+export * from "./step.js";
+export * from "./registry.js";

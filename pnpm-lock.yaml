@@ -148,6 +148,15 @@ importers:
 
   packages/workflows:
     dependencies:
+      '@worthyfit/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@worthyfit/db':
+        specifier: workspace:*
+        version: link:../db
+      '@worthyfit/scoring':
+        specifier: workspace:*
+        version: link:../scoring
       '@worthyfit/shared':
         specifier: workspace:*
         version: link:../shared
@@ -155,6 +164,12 @@ importers:
         specifier: 3.23.8
         version: 3.23.8
     devDependencies:
+      better-sqlite3:
+        specifier: 11.3.0
+        version: 11.3.0
+      drizzle-orm:
+        specifier: 0.34.0
+        version: 0.34.0(@types/better-sqlite3@7.6.11)(@types/react@18.3.10)(better-sqlite3@11.3.0)
       typescript:
         specifier: 5.5.4
         version: 5.5.4
