@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { openDb } from "@worthyfit/db";
+import { ensureRunnerStarted } from "../../../lib/runner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,6 +14,8 @@ export type JobStatus = {
 };
 
 export async function GET(req: Request) {
+  await ensureRunnerStarted();
+
   const url = new URL(req.url);
   const requestId = url.searchParams.get("request_id");
   if (!requestId) {

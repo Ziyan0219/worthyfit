@@ -14,6 +14,7 @@ import {
 // per process (spec §3.1).
 let _runner: WorkflowRunner | null = null;
 let _registry: StepRegistry | null = null;
+let _runnerRecovered = false;
 
 function buildRegistry(): StepRegistry {
   const router = createRouterFromEnv();
@@ -48,4 +49,15 @@ export function getRunner(): RunnerWithRegistry {
     lock_for_ms: 60_000,
   });
   return Object.assign(_runner, { registry: _registry });
+}
+
+export async function ensureRunnerStarted(tickMs = 2000): Promise<RunnerWithRegistry> {
+  const runner = getRunner();
+  if (!_runnerRecovered) {
+    await runner.recoverOnStartup();
+    _runnerRecovered = true;
+  }
+  runner.start(tickMs);
+  void runner.runOnce().catch(() => {});
+  return runner;
 }

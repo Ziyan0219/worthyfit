@@ -74,6 +74,7 @@ export class WorkflowRunner {
       });
       openDb().$client.prepare(`
         UPDATE jobs SET status='completed', completed_at=@now, cost_usd=cost_usd + @cost,
+                        last_error=NULL, next_attempt_at=NULL,
                         locked_at=NULL, locked_until=NULL, worker_id=NULL
         WHERE id=@id
       `).run({ id: job.id, now: new Date().toISOString(), cost: r.cost_usd });

@@ -106,11 +106,13 @@ describe("WorkflowRunner", () => {
 
     openDb({ path }).$client.prepare("UPDATE jobs SET next_attempt_at = NULL WHERE idempotency_key='flaky:x'").run();
     await runner.runOnce();
-    row = openDb({ path }).$client
-      .prepare("SELECT status, attempts, next_attempt_at FROM jobs WHERE idempotency_key='flaky:x'")
-      .get() as { status: string; attempts: number; next_attempt_at: string };
-    expect(row.status).toBe("completed");
-    expect(row.attempts).toBe(3);
+    const finalRow = openDb({ path }).$client
+      .prepare("SELECT status, attempts, next_attempt_at, last_error FROM jobs WHERE idempotency_key='flaky:x'")
+      .get() as { status: string; attempts: number; next_attempt_at: string | null; last_error: string | null };
+    expect(finalRow.status).toBe("completed");
+    expect(finalRow.attempts).toBe(3);
+    expect(finalRow.next_attempt_at).toBeNull();
+    expect(finalRow.last_error).toBeNull();
   });
 
   it("marks job 'dead' after exceeding max_attempts", async () => {

@@ -5,7 +5,7 @@ import { existsSync, unlinkSync, mkdirSync, rmSync, writeFileSync } from "node:f
 import { randomUUID } from "node:crypto";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { openDb, closeDb } from "@worthyfit/db";
-import { createRouterFromEnv } from "../src/router_factory.js";
+import { createRouterFromEnv, resolveFixtureDir } from "../src/router_factory.js";
 
 let dbPath: string;
 let fixDir: string;
@@ -33,6 +33,14 @@ afterEach(() => {
 });
 
 describe("createRouterFromEnv", () => {
+  it("resolves the default fixture directory from both repo root and apps/web cwd", () => {
+    delete process.env.WORTHYFIT_FIXTURE_DIR;
+    const repoRoot = join(process.cwd(), "../..");
+    const webCwd = join(repoRoot, "apps/web");
+    expect(resolveFixtureDir(repoRoot).endsWith(join("packages", "ai", "fixtures"))).toBe(true);
+    expect(resolveFixtureDir(webCwd).endsWith(join("packages", "ai", "fixtures"))).toBe(true);
+  });
+
   it("builds a router that resolves fixture mode end-to-end", async () => {
     const router = createRouterFromEnv();
     const result = await router.invoke({

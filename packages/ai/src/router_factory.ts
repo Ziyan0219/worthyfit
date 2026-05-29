@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { WorthyfitError } from "@worthyfit/shared";
 import type { AiTier, ProviderName, WorthyfitLlmMode } from "@worthyfit/shared";
 import { Router } from "./router.js";
@@ -11,6 +13,15 @@ function readEnum<T extends string>(envKey: string, allowed: readonly T[], fallb
   if (v == null || v === "") return fallback;
   if ((allowed as readonly string[]).includes(v)) return v as T;
   throw new WorthyfitError("generic_failure", `${envKey} has invalid value: ${v}`);
+}
+
+export function resolveFixtureDir(cwd = process.cwd()): string {
+  if (process.env.WORTHYFIT_FIXTURE_DIR) return process.env.WORTHYFIT_FIXTURE_DIR;
+  const candidates = [
+    resolve(cwd, "packages/ai/fixtures"),
+    resolve(cwd, "../../packages/ai/fixtures"),
+  ] as const;
+  return candidates.find((p) => existsSync(p)) ?? candidates[0];
 }
 
 export function createRouterFromEnv(): Router {
@@ -52,8 +63,7 @@ export function createRouterFromEnv(): Router {
   const wantGlm = mode !== "fixture" && (cheap.startsWith("glm") || (mode === "live" && strong.startsWith("glm")));
 
   if (needFixture) {
-    const dir = process.env.WORTHYFIT_FIXTURE_DIR ?? "./packages/ai/fixtures";
-    providers["fixture"] = new FixtureProvider({ rootDir: dir });
+    providers["fixture"] = new FixtureProvider({ rootDir: resolveFixtureDir() });
   }
   if (wantClaude) {
     const k = process.env.ANTHROPIC_API_KEY;
