@@ -5,6 +5,8 @@ import {
   type HuaweiQualityScore,
 } from "@worthyfit/shared";
 import { z } from "zod";
+import { MissingInfoChip, RiskChip } from "../../ui/evidence";
+import { ScoreTile } from "../../ui/score";
 
 const Subsection = z.object({
   score_100: z.number(),
@@ -51,34 +53,36 @@ export function ScorePanel({ row }: { row: ScoreRow }) {
   const riskFlags = safeParse(row.risk_flags_json, z.array(RiskFlagRow)) ?? [];
 
   return (
-    <section data-testid="score-panel" style={{ display: "grid", gap: 16 }}>
-      <header
-        data-testid="score-header"
-        style={{ display: "flex", gap: 16, alignItems: "baseline" }}
-      >
-        <strong style={{ fontSize: 28 }}>{row.final_score.toFixed(0)}</strong>
-        <span>effort: {row.effort_recommendation}</span>
-        <span>confidence: {row.overall_confidence.toFixed(2)}</span>
+    <section className="wf-score-panel" data-testid="score-panel">
+      <header className="wf-score-panel-header" data-testid="score-header">
+        <ScoreTile confidence={row.overall_confidence} label="Final score" score={row.final_score} />
+        <div>
+          <p>Effort router</p>
+          <h2>{row.effort_recommendation.replaceAll("_", " ")}</h2>
+          <span>Overall confidence {row.overall_confidence.toFixed(2)}</span>
+        </div>
       </header>
 
-      <XinrongSection raw={xinrong} />
-      <HuaweiSection raw={huawei} />
-      <SubsectionView title="Role Fit" data={roleFit} testId="section-role-fit" />
-      <SubsectionView
-        title="User Differentiation"
-        data={userDiff}
-        testId="section-user-diff"
-      />
-      <SubsectionView
-        title="Application Leverage"
-        data={appLev}
-        testId="section-app-leverage"
-      />
-      <SubsectionView
-        title="Risk Penalty"
-        data={riskPen}
-        testId="section-risk-penalty"
-      />
+      <div className="wf-score-sections">
+        <XinrongSection raw={xinrong} />
+        <HuaweiSection raw={huawei} />
+        <SubsectionView title="Role Fit" data={roleFit} testId="section-role-fit" />
+        <SubsectionView
+          title="User Differentiation"
+          data={userDiff}
+          testId="section-user-diff"
+        />
+        <SubsectionView
+          title="Application Leverage"
+          data={appLev}
+          testId="section-app-leverage"
+        />
+        <SubsectionView
+          title="Risk Penalty"
+          data={riskPen}
+          testId="section-risk-penalty"
+        />
+      </div>
 
       <MissingInfoView items={missingInfo} />
       <RiskFlagsView items={riskFlags} />
@@ -96,7 +100,7 @@ function SectionShell({
   children: React.ReactNode;
 }) {
   return (
-    <article data-testid={testId} style={{ borderTop: "1px solid #eee", paddingTop: 12 }}>
+    <article className="wf-score-section" data-testid={testId}>
       <h2>{title}</h2>
       {children}
     </article>
@@ -104,11 +108,10 @@ function SectionShell({
 }
 
 function ScoringIncomplete({ subject }: { subject: string }) {
-  // Spec §10: schema-invalid raw output is NEVER rendered to the user. Render
-  // the fail-closed placeholder for that subsection only.
+  // Spec section 10: schema-invalid raw output is NEVER rendered to the user.
   return (
-    <p data-testid="scoring-incomplete" style={{ color: "crimson" }}>
-      Scoring incomplete for {subject} — retry?
+    <p className="wf-fail-closed" data-testid="scoring-incomplete">
+      Scoring incomplete for {subject}. Retry when more evidence is available.
     </p>
   );
 }
@@ -137,7 +140,7 @@ function HuaweiSection({ raw }: { raw: HuaweiRubric | null }) {
   return (
     <SectionShell title="Founder Quality (Huawei)" testId="section-founder-quality">
       {raw ? (
-        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
+        <ul className="wf-dimension-list">
           {(
             [
               ["initiative", raw.initiative],
@@ -148,11 +151,10 @@ function HuaweiSection({ raw }: { raw: HuaweiRubric | null }) {
             ] as Array<[string, HuaweiQualityScore]>
           ).map(([k, q]) => (
             <li key={k} data-testid={`huawei-${k}`}>
-              <strong>{k}</strong>: {q.score}/3
-              {q.evidence[0] ? ` — "${q.evidence[0]}"` : ""}
-              <div style={{ fontSize: 12, color: "#666" }}>
-                reason_higher_not_given: {q.reason_higher_not_given}
-              </div>
+              <strong>{k}</strong>
+              <span>{q.score}/3</span>
+              {q.evidence[0] ? <p>{q.evidence[0]}</p> : null}
+              <small>reason_higher_not_given: {q.reason_higher_not_given}</small>
             </li>
           ))}
         </ul>
@@ -163,17 +165,14 @@ function HuaweiSection({ raw }: { raw: HuaweiRubric | null }) {
   );
 }
 
-function DimensionList({
-  dims,
-}: {
-  dims: Array<[string, XinrongDimensionScore]>;
-}) {
+function DimensionList({ dims }: { dims: Array<[string, XinrongDimensionScore]> }) {
   return (
-    <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 4 }}>
+    <ul className="wf-dimension-list">
       {dims.map(([k, d]) => (
         <li key={k} data-testid={`xinrong-${k}`}>
-          <strong>{k}</strong>: {d.score}/3
-          {d.evidence[0] ? ` — "${d.evidence[0]}"` : ""}
+          <strong>{k}</strong>
+          <span>{d.score}/3</span>
+          {d.evidence[0] ? <p>{d.evidence[0]}</p> : null}
         </li>
       ))}
     </ul>
@@ -193,12 +192,11 @@ function SubsectionView({
     <SectionShell title={title} testId={testId}>
       {data ? (
         <>
-          <p>
-            Score: {data.score_100.toFixed(0)} / 100 · confidence{" "}
-            {data.confidence.toFixed(2)}
+          <p className="wf-section-score">
+            Score: {data.score_100.toFixed(0)} / 100 · confidence {data.confidence.toFixed(2)}
           </p>
           {data.evidence.length > 0 && (
-            <ul>
+            <ul className="wf-evidence-list">
               {data.evidence.map((e, i) => (
                 <li key={i}>{e}</li>
               ))}
@@ -215,13 +213,13 @@ function SubsectionView({
 function MissingInfoView({ items }: { items: string[] }) {
   if (items.length === 0) return null;
   return (
-    <article data-testid="missing-info" style={{ borderTop: "1px solid #eee", paddingTop: 12 }}>
+    <article className="wf-score-section wf-score-wide" data-testid="missing-info">
       <h2>Missing information</h2>
-      <ul>
-        {items.map((m, i) => (
-          <li key={i}>{m}</li>
+      <div className="wf-chip-row">
+        {items.map((m) => (
+          <MissingInfoChip key={m}>{m}</MissingInfoChip>
         ))}
-      </ul>
+      </div>
     </article>
   );
 }
@@ -229,15 +227,17 @@ function MissingInfoView({ items }: { items: string[] }) {
 function RiskFlagsView({ items }: { items: RiskFlagRow[] }) {
   if (items.length === 0) return null;
   return (
-    <article data-testid="risk-flags" style={{ borderTop: "1px solid #eee", paddingTop: 12 }}>
+    <article className="wf-score-section wf-score-wide" data-testid="risk-flags">
       <h2>Risk flags</h2>
-      <ul>
-        {items.map((f, i) => (
-          <li key={i} data-testid={`risk-flag-${f.kind}`}>
-            <code>{f.kind}</code> — {f.detail}
-          </li>
+      <div className="wf-chip-row">
+        {items.map((f) => (
+          <RiskChip key={`${f.kind}-${f.detail}`}>
+            <span data-testid={`risk-flag-${f.kind}`}>
+              <code>{f.kind}</code>: {f.detail}
+            </span>
+          </RiskChip>
         ))}
-      </ul>
+      </div>
     </article>
   );
 }

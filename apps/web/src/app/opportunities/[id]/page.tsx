@@ -2,23 +2,26 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { openDb } from "@worthyfit/db";
 import { getOrCreateDefaultUserId } from "../../onboard/actions";
+import { AppShell } from "../../ui/app-shell";
 import { ScorePanel, type ScoreRow } from "./score-panel";
 
 export const dynamic = "force-dynamic";
 
 function readScore(oppId: string): ScoreRow | null {
-  return openDb().$client
-    .prepare(
-      `SELECT company_future_raw_json, founder_quality_raw_json,
-              role_fit_json, user_diff_json, app_leverage_json, risk_penalty_json,
-              missing_info_json, risk_flags_json,
-              final_score, effort_recommendation, overall_confidence
-         FROM opportunity_scores
-        WHERE opportunity_id = ?
-        ORDER BY created_at DESC
-        LIMIT 1`,
-    )
-    .get(oppId) as ScoreRow | null | undefined ?? null;
+  return (
+    (openDb().$client
+      .prepare(
+        `SELECT company_future_raw_json, founder_quality_raw_json,
+                role_fit_json, user_diff_json, app_leverage_json, risk_penalty_json,
+                missing_info_json, risk_flags_json,
+                final_score, effort_recommendation, overall_confidence
+           FROM opportunity_scores
+          WHERE opportunity_id = ?
+          ORDER BY created_at DESC
+          LIMIT 1`,
+      )
+      .get(oppId) as ScoreRow | null | undefined) ?? null
+  );
 }
 
 export default async function OpportunityPage({
@@ -44,23 +47,39 @@ export default async function OpportunityPage({
   const score = readScore(id);
 
   return (
-    <main style={{ fontFamily: "system-ui", padding: 32 }}>
-      <nav style={{ marginBottom: 16 }}>
-        <Link href="/feed">← Back to feed</Link>
-      </nav>
-      <h1>
-        {opp.company_name} · {opp.role_title}
-      </h1>
-      <p style={{ color: "#666" }}>Decision: {opp.decision_status}</p>
-      <nav style={{ display: "flex", gap: 12, margin: "12px 0" }}>
-        <Link href={`/opportunities/${id}/thesis`}>Thesis</Link>
-        <Link href={`/opportunities/${id}/connect`}>Connection Assist</Link>
-      </nav>
-      {score ? (
-        <ScorePanel row={score} />
-      ) : (
-        <p>Score not yet available — refresh once seed.warmup completes.</p>
-      )}
-    </main>
+    <AppShell summary={`${opp.company_name} research memo`}>
+      <main className="wf-page">
+        <nav className="wf-breadcrumb">
+          <Link href="/feed">Back to feed</Link>
+        </nav>
+
+        <header className="wf-opportunity-hero">
+          <div>
+            <p>Opportunity Research Memo</p>
+            <h1>
+              {opp.company_name} / {opp.role_title}
+            </h1>
+            <span>Decision status: {opp.decision_status}</span>
+          </div>
+          <nav className="wf-hero-actions" aria-label="Opportunity actions">
+            <Link className="wf-button wf-button-primary" href={`/opportunities/${id}/thesis`}>
+              Deep Thesis
+            </Link>
+            <Link className="wf-button" href={`/opportunities/${id}/connect`}>
+              Connection Assist
+            </Link>
+            <button className="wf-button" disabled title="coming in v0.2" type="button">
+              Apply Studio v0.2
+            </button>
+          </nav>
+        </header>
+
+        {score ? (
+          <ScorePanel row={score} />
+        ) : (
+          <p className="wf-empty">Score not yet available. Refresh once seed.warmup completes.</p>
+        )}
+      </main>
+    </AppShell>
   );
 }
