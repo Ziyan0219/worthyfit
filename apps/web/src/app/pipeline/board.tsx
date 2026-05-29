@@ -22,15 +22,15 @@ export type PipelineCard = {
   stage: PipelineStage;
 };
 
-export const STAGES: Array<{ key: PipelineStage; label: string }> = [
-  { key: "not_started", label: "Not started" },
-  { key: "preparing", label: "Preparing" },
-  { key: "applied", label: "Applied" },
-  { key: "follow_up", label: "Follow-up" },
-  { key: "interview", label: "Interview" },
-  { key: "offer", label: "Offer" },
-  { key: "rejected", label: "Rejected" },
-  { key: "closed", label: "Closed" },
+export const STAGES: Array<{ key: PipelineStage; label: string; note: string }> = [
+  { key: "not_started", label: "Not started", note: "Inbox" },
+  { key: "preparing", label: "Preparing", note: "Drafting" },
+  { key: "applied", label: "Applied", note: "Submitted" },
+  { key: "follow_up", label: "Follow-up", note: "Warm touch" },
+  { key: "interview", label: "Interview", note: "Active loop" },
+  { key: "offer", label: "Offer", note: "Decision" },
+  { key: "rejected", label: "Rejected", note: "Closed loss" },
+  { key: "closed", label: "Closed", note: "Archived" },
 ];
 
 const DRAG_MIME = "application/x-worthyfit-opp";
@@ -53,57 +53,44 @@ export function PipelineBoard({ cards }: { cards: PipelineCard[] }) {
   }
 
   return (
-    <section
-      data-testid="pipeline-board"
-      style={{
-        display: "grid",
-        gridTemplateColumns: `repeat(${STAGES.length}, minmax(160px, 1fr))`,
-        gap: 12,
-        overflowX: "auto",
-      }}
-    >
-      {STAGES.map(({ key, label }) => (
-        <div
-          key={key}
-          data-testid={`pipeline-column-${key}`}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={onDrop(key)}
-          style={{
-            border: "1px solid #ddd",
-            borderRadius: 6,
-            padding: 8,
-            background: "#fafafa",
-            minHeight: 320,
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>{label}</h3>
-          <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
-            {(byStage.get(key) ?? []).map((c) => (
-              <li key={c.id}>
-                <article
-                  draggable
-                  data-testid={`pipeline-card-${c.id}`}
-                  onDragStart={(e) => e.dataTransfer.setData(DRAG_MIME, c.id)}
-                  style={{
-                    background: "white",
-                    border: "1px solid #ccc",
-                    borderRadius: 4,
-                    padding: 8,
-                    cursor: "grab",
-                  }}
-                >
-                  <strong>{c.company_name}</strong>
-                  <div>{c.role_title}</div>
-                  <small style={{ color: "#666" }}>{c.decision_status}</small>
-                  <div>
-                    <Link href={`/opportunities/${c.id}`}>Open</Link>
-                  </div>
-                </article>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+    <section className="wf-pipeline-board" data-testid="pipeline-board">
+      {STAGES.map(({ key, label, note }) => {
+        const stageCards = byStage.get(key) ?? [];
+        return (
+          <section
+            className="wf-pipeline-column"
+            data-testid={`pipeline-column-${key}`}
+            key={key}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={onDrop(key)}
+          >
+            <header>
+              <div>
+                <h2>{label}</h2>
+                <p>{note}</p>
+              </div>
+              <span>{stageCards.length}</span>
+            </header>
+            <ul>
+              {stageCards.map((card) => (
+                <li key={card.id}>
+                  <article
+                    className="wf-pipeline-card"
+                    data-testid={`pipeline-card-${card.id}`}
+                    draggable
+                    onDragStart={(e) => e.dataTransfer.setData(DRAG_MIME, card.id)}
+                  >
+                    <strong>{card.company_name}</strong>
+                    <span>{card.role_title}</span>
+                    <small>{card.decision_status.replaceAll("_", " ")}</small>
+                    <Link href={`/opportunities/${card.id}`}>Open memo</Link>
+                  </article>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </section>
   );
 }

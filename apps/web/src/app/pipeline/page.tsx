@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { openDb } from "@worthyfit/db";
 import { getOrCreateDefaultUserId } from "../onboard/actions";
+import { AppShell } from "../ui/app-shell";
 import { PipelineBoard, type PipelineCard, type PipelineStage } from "./board";
 
 export const dynamic = "force-dynamic";
@@ -28,12 +29,18 @@ export default async function PipelinePage() {
   const cards: PipelineCard[] = rows;
 
   return (
-    <main style={{ fontFamily: "system-ui", padding: 32 }}>
-      <nav style={{ marginBottom: 16 }}>
-        <Link href="/feed">← Back to feed</Link>
-      </nav>
-      <h1>Pipeline</h1>
-      <PipelineBoard cards={cards} />
-    </main>
+    <AppShell summary={`${cards.length} tracked opportunities`}>
+      <main className="wf-page">
+        <nav className="wf-breadcrumb">
+          <Link href="/feed">Back to feed</Link>
+        </nav>
+        <header className="wf-page-header">
+          <p>Application Operations</p>
+          <h1>Pipeline</h1>
+          <p>Drag roles across stages after you decide where each application belongs.</p>
+        </header>
+        <PipelineBoard cards={cards} />
+      </main>
+    </AppShell>
   );
 }
