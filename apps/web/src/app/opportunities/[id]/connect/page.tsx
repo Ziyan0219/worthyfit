@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { openDb } from "@worthyfit/db";
 import { getOrCreateDefaultUserId } from "../../../onboard/actions";
+import { AppShell } from "../../../ui/app-shell";
 import { ConnectCard, type TargetView } from "./connect-card";
 import { FindConnections } from "./find-connections";
 
@@ -72,23 +73,33 @@ export default async function ConnectPage({
   }));
 
   return (
-    <main style={{ fontFamily: "system-ui", padding: 32 }}>
-      <nav style={{ marginBottom: 16 }}>
-        <Link href={`/opportunities/${id}`}>← Back to score panel</Link>
-      </nav>
-      <h1>
-        Connection Assist · {opp.company_name} · {opp.role_title}
-      </h1>
+    <AppShell summary={`${opp.company_name} connection workspace`}>
+      <main className="wf-page">
+        <nav className="wf-breadcrumb">
+          <Link href={`/opportunities/${id}`}>Back to research memo</Link>
+        </nav>
 
-      {targets.length === 0 ? (
-        <FindConnections opportunityId={id} />
-      ) : (
-        <section style={{ display: "grid", gap: 16 }}>
-          {targetViews.map((t) => (
-            <ConnectCard key={t.id} target={t} opportunityId={id} />
-          ))}
-        </section>
-      )}
-    </main>
+        <header className="wf-connect-hero">
+          <div>
+            <p>Connection Assist</p>
+            <h1>{opp.company_name}</h1>
+            <span>{opp.role_title}</span>
+          </div>
+          <aside>
+            v0 drafts messages only. It never sends outreach or changes external systems.
+          </aside>
+        </header>
+
+        {targets.length === 0 ? (
+          <FindConnections opportunityId={id} />
+        ) : (
+          <section className="wf-connect-grid">
+            {targetViews.map((t) => (
+              <ConnectCard key={t.id} target={t} opportunityId={id} />
+            ))}
+          </section>
+        )}
+      </main>
+    </AppShell>
   );
 }

@@ -50,89 +50,72 @@ export function ConnectCard({
   }
 
   return (
-    <article
-      data-testid={`connect-card-${target.id}`}
-      style={{ border: "1px solid #ddd", borderRadius: 6, padding: 12 }}
-    >
-      <header style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-        <strong>
-          {target.name}
-          {target.role_title ? ` · ${target.role_title}` : ""}
-        </strong>
-        <small style={{ color: "#666" }}>{target.channel}</small>
+    <article className="wf-connect-card" data-testid={`connect-card-${target.id}`}>
+      <header className="wf-connect-card-header">
+        <div>
+          <strong>{target.name}</strong>
+          {target.role_title ? <span>{target.role_title}</span> : null}
+        </div>
+        <small>{target.channel}</small>
       </header>
+
       <p>{target.relevance_reason}</p>
       {target.source_url && (
-        <a
-          href={target.source_url}
-          target="_blank"
-          rel="noreferrer noopener"
-          style={{ fontSize: 12 }}
-        >
+        <a className="wf-source-link" href={target.source_url} target="_blank" rel="noreferrer noopener">
           {target.source_url}
         </a>
       )}
 
-      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+      <div className="wf-draft-actions">
         <button
-          type="button"
-          onClick={() => onDraft("cold_email")}
-          disabled={pending}
+          className="wf-button"
           data-testid={`draft-email-${target.id}`}
+          disabled={pending}
+          onClick={() => onDraft("cold_email")}
+          type="button"
         >
-          Draft cold email
+          Draft Email
         </button>
         <button
-          type="button"
-          onClick={() => onDraft("linkedin_note")}
-          disabled={pending}
+          className="wf-button"
           data-testid={`draft-linkedin-${target.id}`}
+          disabled={pending}
+          onClick={() => onDraft("linkedin_note")}
+          type="button"
         >
-          Draft LinkedIn note
+          Draft LinkedIn
         </button>
       </div>
 
       {target.drafts.length > 0 && (
-        <section style={{ marginTop: 12, display: "grid", gap: 8 }}>
+        <section className="wf-draft-stack">
           {target.drafts.map((d) => (
             <article
-              key={d.id}
-              data-testid={`draft-${d.id}`}
+              className="wf-draft-card"
               data-draft-status={d.status}
-              style={{
-                background: d.status === "discarded" ? "#f5f5f5" : "#fff",
-                border: "1px solid #eee",
-                borderRadius: 4,
-                padding: 8,
-              }}
+              data-testid={`draft-${d.id}`}
+              key={d.id}
             >
-              <header style={{ display: "flex", justifyContent: "space-between" }}>
-                <strong>{d.kind}</strong>
-                <small style={{ color: "#888" }}>{d.status}</small>
+              <header>
+                <strong>{d.kind.replaceAll("_", " ")}</strong>
+                <small>{d.status}</small>
               </header>
-              {d.subject && <p style={{ fontWeight: 600 }}>{d.subject}</p>}
-              <pre
-                style={{
-                  whiteSpace: "pre-wrap",
-                  fontFamily: "inherit",
-                  margin: 0,
-                }}
-                data-testid={`draft-body-${d.id}`}
-              >
-                {d.body}
-              </pre>
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              {d.subject && <p className="wf-draft-subject">{d.subject}</p>}
+              <pre data-testid={`draft-body-${d.id}`}>{d.body}</pre>
+              <div className="wf-draft-actions">
                 <button
-                  type="button"
-                  onClick={() => copyBody(d.body)}
+                  className="wf-button"
                   data-testid={`copy-${d.id}`}
+                  onClick={() => copyBody(d.body)}
+                  type="button"
                 >
                   Copy
                 </button>
                 {d.status === "draft" && (
                   <>
                     <button
-                      type="button"
+                      className="wf-button"
+                      data-testid={`approve-${d.id}`}
                       onClick={() =>
                         startTransition(async () => {
                           await setOutreachStatus({
@@ -142,12 +125,13 @@ export function ConnectCard({
                           });
                         })
                       }
-                      data-testid={`approve-${d.id}`}
+                      type="button"
                     >
                       Approve
                     </button>
                     <button
-                      type="button"
+                      className="wf-button"
+                      data-testid={`discard-${d.id}`}
                       onClick={() =>
                         startTransition(async () => {
                           await setOutreachStatus({
@@ -157,23 +141,14 @@ export function ConnectCard({
                           });
                         })
                       }
-                      data-testid={`discard-${d.id}`}
+                      type="button"
                     >
                       Discard
                     </button>
                   </>
                 )}
               </div>
-              {/*
-                INTENTIONALLY ABSENT: a "Send" button. v0 cannot transmit
-                outreach (spec §11.3). The Plan 3 Task 0a SQLite triggers
-                reject status='sent' at the DB layer regardless.
-              */}
-              {copyMsg && (
-                <small data-testid="copy-feedback" style={{ color: "#0a7" }}>
-                  {copyMsg}
-                </small>
-              )}
+              {copyMsg && <small data-testid="copy-feedback">{copyMsg}</small>}
             </article>
           ))}
         </section>
