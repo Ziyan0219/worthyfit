@@ -4,7 +4,7 @@ import { FeedBoard, type FeedCard } from "./feed-board";
 import { Warming, WARMING_COPY } from "./warming";
 
 describe("/feed warming view", () => {
-  it("renders the spec §7 warming copy", () => {
+  it("renders the spec warming copy", () => {
     render(<Warming userId="u1" profileId={null} />);
     expect(screen.getByTestId("feed-warming").textContent).toContain(WARMING_COPY);
   });
@@ -25,6 +25,9 @@ describe("/feed board", () => {
       effort_recommendation: "deep_apply",
       overall_confidence: 0.75,
       one_line_reason: "Strong evidence: Postgres + TS overlap.",
+      company_future_sum: 14,
+      founder_quality_sum: 13,
+      provenance: ["Fixture", "Seed", "Rule", "AI"],
     },
     {
       opportunity_id: "o-low",
@@ -34,6 +37,9 @@ describe("/feed board", () => {
       effort_recommendation: "low_cost_apply",
       overall_confidence: 0.55,
       one_line_reason: "Some overlap; effort-bounded.",
+      company_future_sum: 12,
+      founder_quality_sum: 11,
+      provenance: ["Fixture", "Seed", "Rule", "AI"],
     },
     {
       opportunity_id: "o-watch",
@@ -43,6 +49,8 @@ describe("/feed board", () => {
       effort_recommendation: "watch",
       overall_confidence: 0.3,
       one_line_reason: "Watching for stronger signal.",
+      missing_info: ["founder_public_signal"],
+      provenance: ["Fixture", "Seed", "Rule", "AI", "Missing"],
     },
     {
       opportunity_id: "o-skip",
@@ -51,7 +59,9 @@ describe("/feed board", () => {
       final_score: 20,
       effort_recommendation: "skip",
       overall_confidence: 0.2,
-      one_line_reason: "Skipping — low fit.",
+      one_line_reason: "Skipping - low fit.",
+      risk_flags: [{ kind: "xinrong_sum_lt_9", detail: "company sum below focus gate" }],
+      provenance: ["Fixture", "Seed", "Rule", "AI", "Missing"],
     },
   ];
 
@@ -62,7 +72,7 @@ describe("/feed board", () => {
     }
   });
 
-  it("each card shows company · role · score badge · one-line reason · provenance label", () => {
+  it("each card shows company, role, score, one-line reason, and provenance badges", () => {
     render(<FeedBoard cards={sample} />);
     const card = screen.getByTestId("feed-card-o-deep");
     expect(card.textContent).toContain("Anchor");
@@ -70,16 +80,18 @@ describe("/feed board", () => {
     expect(card.textContent).toContain("88");
     expect(card.textContent).toContain("Strong evidence");
     const provenance = card.querySelector('[data-testid="ai-provenance"]')!;
-    expect(provenance.textContent).toBe("AI-assisted · Evidence available · Confidence high");
+    expect(provenance.textContent).toContain("Fixture");
+    expect(provenance.textContent).toContain("Rule");
+    expect(provenance.textContent).toContain("Confidence high");
   });
 
-  it("renders the Apply Studio button disabled with the v0.2 tooltip", () => {
+  it("renders the selected opportunity inspector with Apply Studio disabled", () => {
     render(<FeedBoard cards={sample} />);
-    const buttons = screen.getAllByTestId("apply-studio-disabled") as HTMLButtonElement[];
-    expect(buttons.length).toBe(sample.length);
-    for (const b of buttons) {
-      expect(b.disabled).toBe(true);
-      expect(b.title).toBe("coming in v0.2");
-    }
+    expect(screen.getByText("Selected Opportunity")).toBeInTheDocument();
+    expect(screen.getByText("Open Memo")).toBeInTheDocument();
+
+    const button = screen.getByTestId("apply-studio-disabled") as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe("coming in v0.2");
   });
 });

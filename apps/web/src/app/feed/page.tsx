@@ -1,5 +1,8 @@
 import { openDb, getFlag } from "@worthyfit/db";
+import { HuaweiRubric, XinrongRubric, huaweiSum, xinrongSum } from "@worthyfit/shared";
+import { z } from "zod";
 import { getOrCreateDefaultUserId } from "../onboard/actions";
+import { AppShell } from "../ui/app-shell";
 import { FeedBoard, type FeedCard } from "./feed-board";
 import { Warming } from "./warming";
 
@@ -13,7 +16,27 @@ type CardRow = {
   effort_recommendation: "deep_apply" | "low_cost_apply" | "watch" | "skip";
   overall_confidence: number;
   reason_json: string | null;
+  company_future_raw_json: string | null;
+  founder_quality_raw_json: string | null;
+  missing_info_json: string;
+  risk_flags_json: string;
 };
+
+const ReasonJson = z.object({
+  evidence: z.array(z.string()).optional(),
+  reason: z.string().optional(),
+});
+
+const RiskFlagsJson = z.array(z.object({ kind: z.string(), detail: z.string() }));
+
+function safeParse<T>(json: string | null | undefined, schema: z.ZodType<T>): T | null {
+  if (!json) return null;
+  try {
+    return schema.parse(JSON.parse(json));
+  } catch {
+    return null;
+  }
+}
 
 function readFeedCards(userId: string): FeedCard[] {
   // Join opportunities with their newest opportunity_scores row. SQLite's
@@ -27,7 +50,11 @@ function readFeedCards(userId: string): FeedCard[] {
               s.final_score,
               s.effort_recommendation,
               s.overall_confidence,
-              s.role_fit_json AS reason_json
+              s.role_fit_json AS reason_json,
+              s.company_future_raw_json,
+              s.founder_quality_raw_json,
+              s.missing_info_json,
+              s.risk_flags_json
          FROM opportunities o
          JOIN roles     r ON r.id = o.role_id
          JOIN companies c ON c.id = r.company_id
@@ -45,15 +72,13 @@ function readFeedCards(userId: string): FeedCard[] {
     .all(userId) as CardRow[];
 
   return rows.map((r) => {
-    let reason = "";
-    if (r.reason_json) {
-      try {
-        const rf = JSON.parse(r.reason_json) as { evidence?: string[]; reason?: string };
-        reason = rf.reason ?? rf.evidence?.[0] ?? "";
-      } catch {
-        reason = "";
-      }
-    }
+    const roleFit = safeParse(r.reason_json, ReasonJson);
+    const xinrong = safeParse(r.company_future_raw_json, XinrongRubric);
+    const huawei = safeParse(r.founder_quality_raw_json, HuaweiRubric);
+    const missing = safeParse(r.missing_info_json, z.array(z.string())) ?? [];
+    const risks = safeParse(r.risk_flags_json, RiskFlagsJson) ?? [];
+    const reason = roleFit?.reason ?? roleFit?.evidence?.[0] ?? "";
+
     return {
       opportunity_id: r.opportunity_id,
       company_name: r.company_name,
@@ -62,6 +87,11 @@ function readFeedCards(userId: string): FeedCard[] {
       effort_recommendation: r.effort_recommendation,
       overall_confidence: r.overall_confidence,
       one_line_reason: reason || "Scored against your confirmed assets.",
+      company_future_sum: xinrong ? xinrongSum(xinrong) : null,
+      founder_quality_sum: huawei ? huaweiSum(huawei) : null,
+      missing_info: missing,
+      risk_flags: risks,
+      provenance: ["Fixture", "Seed", "Rule", "AI", ...(missing.length > 0 ? (["Missing"] as const) : [])],
     };
   });
 }
@@ -80,18 +110,32 @@ export default async function FeedPage() {
 
   if (!seedWarmedAt) {
     return (
-      <main style={{ fontFamily: "system-ui", padding: 32 }}>
-        <h1>Worthy Feed</h1>
-        <Warming userId={userId} profileId={profile?.id ?? null} />
-      </main>
+      <AppShell summary="Seed corpus is warming">
+        <main className="wf-page">
+          <header className="wf-page-header">
+            <p>Application Command Center</p>
+            <h1>Daily Worthy Feed</h1>
+            <p>We are preparing scored opportunities from the local v0 corpus.</p>
+          </header>
+          <Warming userId={userId} profileId={profile?.id ?? null} />
+        </main>
+      </AppShell>
     );
   }
 
   const cards = readFeedCards(userId);
   return (
-    <main style={{ fontFamily: "system-ui", padding: 32 }}>
-      <h1>Worthy Feed</h1>
-      <FeedBoard cards={cards} />
-    </main>
+    <AppShell summary={`${cards.length} scored opportunities`}>
+      <main className="wf-page">
+        <header className="wf-page-header wf-feed-header">
+          <p>Application Command Center</p>
+          <h1>Daily Worthy Feed</h1>
+          <p>
+            Roles are grouped by effort, with the evidence quality visible before you spend time.
+          </p>
+        </header>
+        <FeedBoard cards={cards} />
+      </main>
+    </AppShell>
   );
 }
