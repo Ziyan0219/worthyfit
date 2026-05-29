@@ -28,13 +28,15 @@ export function ParseStatus({
         const body = (await res.json()) as { jobs: JobStatus[] };
         if (cancelled) return;
         setJobs(body.jobs);
+        const allCompleted = body.jobs.length > 0 && body.jobs.every((j) => j.status === "completed");
         const allTerminal = body.jobs.length > 0 && body.jobs.every((j) => TERMINAL.has(j.status));
-        if (allTerminal) {
+        if (allCompleted) {
           // Reload server-rendered page so the asset-review section renders
           // from fresh profile_assets data.
           window.location.reload();
           return;
         }
+        if (allTerminal) return;
         timer = setTimeout(tick, 1500);
       } catch (e) {
         if (cancelled) return;
