@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { openDb } from "@worthyfit/db";
-import { RUBRIC_VERSION } from "@worthyfit/shared";
+import { getFlag, openDb } from "@worthyfit/db";
+import { RUBRIC_VERSION, WorthyfitError } from "@worthyfit/shared";
 import type { StepDefinition } from "../step.js";
 import type { StepRegistry } from "../registry.js";
 import { runStepInline } from "../run_step_inline.js";
@@ -38,11 +38,56 @@ export function feedGenerateStep(deps: { registry: StepRegistry }): StepDefiniti
         .prepare("SELECT profile_version FROM career_profiles WHERE id = ?")
         .get(profile_id) as { profile_version: number } | undefined;
       const v = row?.profile_version ?? 0;
-      return `feed.generate:${user_id}:${profile_id}:v${v}:n${top_n}:${utcDate()}:${RUBRIC_VERSION}`;
+      const seedState = openDb().$client
+        .prepare(`
+          SELECT
+            (SELECT COUNT(*) FROM roles) AS roles,
+            (SELECT COUNT(*) FROM roles WHERE jd_parsed_json IS NOT NULL) AS parsed_roles,
+            (SELECT COUNT(*) FROM runtime_flags WHERE key = 'seed_warmed_at') AS warmed
+        `)
+        .get() as { roles: number; parsed_roles: number; warmed: number };
+      return `feed.generate:${user_id}:${profile_id}:v${v}:n${top_n}:${utcDate()}:${RUBRIC_VERSION}:seed${seedState.roles}:parsed${seedState.parsed_roles}:warm${seedState.warmed}:bootv2`;
     },
     handler: async ({ input, ctx }) => {
       const db = openDb();
-      const roles = db.$client.prepare("SELECT id FROM roles ORDER BY id").all() as Array<{ id: string }>;
+      let roles = db.$client.prepare("SELECT id, jd_parsed_json FROM roles ORDER BY id").all() as Array<{ id: string; jd_parsed_json: string | null }>;
+
+      if (roles.length === 0 && deps.registry.has("role.seed.import")) {
+        await runStepInline(deps.registry, {
+          kind: "role.seed.import",
+          input: {},
+          request_id: ctx.request_id,
+          job_id: ctx.job_id ?? null,
+        });
+        roles = db.$client.prepare("SELECT id, jd_parsed_json FROM roles ORDER BY id").all() as Array<{ id: string; jd_parsed_json: string | null }>;
+      }
+
+      if (roles.length === 0) {
+        throw new WorthyfitError("not_found", "feed.generate cannot score: no roles available after seed bootstrap");
+      }
+
+      if (deps.registry.has("role.parse")) {
+        for (const r of roles.filter((role) => !role.jd_parsed_json)) {
+          await runStepInline(deps.registry, {
+            kind: "role.parse",
+            input: { role_id: r.id },
+            request_id: ctx.request_id,
+            job_id: ctx.job_id ?? null,
+          });
+        }
+      }
+
+      const warmedAt = await getFlag("seed_warmed_at");
+      if (!warmedAt && deps.registry.has("seed.warmup")) {
+        await runStepInline(deps.registry, {
+          kind: "seed.warmup",
+          input: {},
+          request_id: ctx.request_id,
+          job_id: ctx.job_id ?? null,
+        });
+      }
+
+      roles = db.$client.prepare("SELECT id, jd_parsed_json FROM roles ORDER BY id").all() as Array<{ id: string; jd_parsed_json: string | null }>;
 
       const scored: Array<{ opp_id: string; final_score: number }> = [];
       for (const r of roles) {

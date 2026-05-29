@@ -1,17 +1,19 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { existsSync, unlinkSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, unlinkSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { openDb, closeDb } from "@worthyfit/db";
 import { FixtureProvider, Router } from "@worthyfit/ai";
 import {
   StepRegistry, runStepInline,
-  opportunityScoreStep, feedGenerateStep,
+  opportunityScoreStep, feedGenerateStep, roleSeedImportStep, roleParseStep,
+  companyEnrichStrongStep, founderEnrichStrongStep, seedWarmupStep,
 } from "../../src/index.js";
 import { buildRoleFitSemanticPrompt } from "../../src/prompts/role_fit_semantic.js";
 import { buildRiskFlagPrompt } from "../../src/prompts/risk_flag.js";
+import { writeAllFixtures } from "../e2e/fixtures.js";
 
 let dbPath: string;
 let fixDir: string;
@@ -145,7 +147,74 @@ function makeRunner() {
   return registry;
 }
 
+function makeBootstrapRunner(seedDir: string) {
+  const router = new Router({
+    providers: { fixture: new FixtureProvider({ rootDir: fixDir }) },
+    tierBinding: { cheap: "fixture", strong: "fixture" },
+    mode: "fixture",
+  });
+  const registry = new StepRegistry();
+  registry.register(roleSeedImportStep({ seedDir }));
+  registry.register(roleParseStep({ router }));
+  registry.register(companyEnrichStrongStep({ router }));
+  registry.register(founderEnrichStrongStep({ router }));
+  registry.register(seedWarmupStep({ registry }));
+  registry.register(opportunityScoreStep({ router }));
+  registry.register(feedGenerateStep({ registry }));
+  return registry;
+}
+
 describe("feed.generate step", () => {
+  it("bootstraps seed import, role parse, and warmup before scoring an empty DB", async () => {
+    const seedDir = resolve(process.cwd(), "../../seed");
+    const seedCorpus = {
+      companies: JSON.parse(readFileSync(join(seedDir, "companies.json"), "utf-8")),
+      founders: JSON.parse(readFileSync(join(seedDir, "founders.json"), "utf-8")),
+      roles: JSON.parse(readFileSync(join(seedDir, "roles.json"), "utf-8")),
+    };
+    writeAllFixtures({
+      fixDir,
+      seed: seedCorpus,
+      xinrongByCompany: {
+        "co-anchor": { market: 3, team: 3, business_model: 3, technical_advancement: 3, cash_flow: 3 },
+        "co-mosaic": { market: 3, team: 2, business_model: 3, technical_advancement: 2, cash_flow: 2 },
+        "co-leverage": { market: 2, team: 2, business_model: 2, technical_advancement: 2, cash_flow: 2 },
+        "co-tinker": { market: 2, team: 1, business_model: 2, technical_advancement: 2, cash_flow: 1 },
+      },
+      huaweiScoreByFounder: {
+        "fo-anchor-ceo": 3, "fo-mosaic-cto": 2, "fo-leverage-ceo": 2, "fo-tinker-ceo": 1,
+      },
+      profileSummary: "Backend engineer.",
+      profileSkills: ["typescript", "postgres"],
+      profileProofPoints: [],
+      fitScoreByRole: {
+        "ro-anchor-senior": 70, "ro-anchor-junior": 72, "ro-mosaic-srep": 78,
+        "ro-leverage-be": 45, "ro-tinker-fs": 75,
+      },
+      riskScoreByRole: {
+        "ro-anchor-senior": 5, "ro-anchor-junior": 5, "ro-mosaic-srep": 5,
+        "ro-leverage-be": 70, "ro-tinker-fs": 5,
+      },
+    });
+    seedAll();
+    openDb({ path: dbPath }).$client.prepare("DELETE FROM roles").run();
+    openDb({ path: dbPath }).$client.prepare("DELETE FROM founders").run();
+    openDb({ path: dbPath }).$client.prepare("DELETE FROM companies").run();
+    const registry = makeBootstrapRunner(seedDir);
+
+    const r = await runStepInline(registry, {
+      kind: "feed.generate",
+      input: { user_id: "u1", profile_id: "pr1", top_n: 10 },
+      request_id: randomUUID(),
+    });
+
+    expect((r.output as { roles_scored: number }).roles_scored).toBe(seedCorpus.roles.length);
+    const db = openDb({ path: dbPath });
+    expect((db.$client.prepare("SELECT COUNT(*) AS n FROM companies").get() as { n: number }).n).toBe(seedCorpus.companies.length);
+    expect((db.$client.prepare("SELECT COUNT(*) AS n FROM roles WHERE jd_parsed_json IS NOT NULL").get() as { n: number }).n).toBe(seedCorpus.roles.length);
+    expect((db.$client.prepare("SELECT COUNT(*) AS n FROM opportunities").get() as { n: number }).n).toBeGreaterThan(0);
+  });
+
   it("scores every role and writes opportunities with decision_status='feed'", async () => {
     seedAll();
     writeFitFixtures();
