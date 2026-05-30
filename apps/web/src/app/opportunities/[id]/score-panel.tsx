@@ -152,9 +152,12 @@ function HuaweiSection({ raw }: { raw: HuaweiRubric | null }) {
           ).map(([k, q]) => (
             <li key={k} data-testid={`huawei-${k}`}>
               <strong>{k}</strong>
-              <span>{q.score}/3</span>
+              <span>{scoreLabel(q)}</span>
+              <TrustMeta data={q} />
               {q.evidence[0] ? <p>{q.evidence[0]}</p> : null}
+              {q.cap_reason ? <small>cap: {q.cap_reason}</small> : null}
               <small>reason_higher_not_given: {q.reason_higher_not_given}</small>
+              <small>why_not_lower: {q.why_not_lower}</small>
             </li>
           ))}
         </ul>
@@ -171,11 +174,43 @@ function DimensionList({ dims }: { dims: Array<[string, XinrongDimensionScore]> 
       {dims.map(([k, d]) => (
         <li key={k} data-testid={`xinrong-${k}`}>
           <strong>{k}</strong>
-          <span>{d.score}/3</span>
+          <span>{scoreLabel(d)}</span>
+          <TrustMeta data={d} />
           {d.evidence[0] ? <p>{d.evidence[0]}</p> : null}
+          {d.cap_reason ? <small>cap: {d.cap_reason}</small> : null}
+          <small>why_not_higher: {d.why_not_higher}</small>
+          <small>why_not_lower: {d.why_not_lower}</small>
         </li>
       ))}
     </ul>
+  );
+}
+
+function scoreLabel(data: XinrongDimensionScore | HuaweiQualityScore): string {
+  if (data.effective_score !== data.score) {
+    return `raw ${data.score}/3 · effective ${data.effective_score}/3`;
+  }
+  return `effective ${data.effective_score}/3`;
+}
+
+function sourceLabel(source: string): string {
+  const labels: Record<string, string> = {
+    fixture: "Fixture evidence",
+    seed: "Seed evidence",
+    user: "User evidence",
+    public_url: "Public evidence",
+    verified_public: "Verified evidence",
+    model_inference: "Inference evidence",
+    missing: "Missing evidence",
+  };
+  return labels[source] ?? source;
+}
+
+function TrustMeta({ data }: { data: XinrongDimensionScore | HuaweiQualityScore }) {
+  return (
+    <span className="wf-score-trust" data-testid="score-trust-meta">
+      {sourceLabel(data.evidence_quality.source_type)} · {data.evidence_quality.strength}
+    </span>
   );
 }
 

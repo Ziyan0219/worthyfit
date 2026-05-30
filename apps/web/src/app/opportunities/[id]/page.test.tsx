@@ -3,36 +3,64 @@ import { render, screen } from "@testing-library/react";
 import { ScorePanel, type ScoreRow } from "./score-panel";
 
 function makeXinrong() {
+  const q = {
+    source_type: "seed",
+    strength: "medium",
+    specificity: "company_specific",
+    citation_url: null,
+    notes: "seed demo evidence",
+  };
   return JSON.stringify({
-    market: { score: 3, evidence: ["TAM > $1T"], confidence: 0.8, missing_info: [] },
-    team: { score: 3, evidence: ["complete senior team"], confidence: 0.8, missing_info: [] },
-    business_model: { score: 2, evidence: ["platform"], confidence: 0.6, missing_info: [] },
-    technical_advancement: { score: 3, evidence: ["intl leader"], confidence: 0.7, missing_info: [] },
-    cash_flow: { score: 2, evidence: ["compounding"], confidence: 0.6, missing_info: [] },
+    market: {
+      score: 3, effective_score: 2, evidence: ["TAM > $1T"], confidence: 0.6,
+      missing_info: [], evidence_quality: q, cap_reason: "medium evidence caps score at 2",
+      why_not_higher: "No verified TAM citation.", why_not_lower: "Specific seed evidence supports it.",
+    },
+    team: { score: 3, effective_score: 2, evidence: ["complete senior team"], confidence: 0.6, missing_info: [], evidence_quality: q, cap_reason: "medium evidence caps score at 2", why_not_higher: "No verified team citation.", why_not_lower: "Specific seed evidence supports it." },
+    business_model: { score: 2, effective_score: 2, evidence: ["platform"], confidence: 0.6, missing_info: [], evidence_quality: q, cap_reason: null, why_not_higher: "No verified platform citation.", why_not_lower: "Specific seed evidence supports it." },
+    technical_advancement: { score: 3, effective_score: 2, evidence: ["intl leader"], confidence: 0.6, missing_info: [], evidence_quality: q, cap_reason: "medium evidence caps score at 2", why_not_higher: "No verified technical citation.", why_not_lower: "Specific seed evidence supports it." },
+    cash_flow: { score: 2, effective_score: 2, evidence: ["compounding"], confidence: 0.6, missing_info: [], evidence_quality: q, cap_reason: null, why_not_higher: "No verified cash-flow citation.", why_not_lower: "Specific seed evidence supports it." },
   });
 }
 
 function makeHuawei() {
+  const q = {
+    source_type: "seed",
+    strength: "medium",
+    specificity: "founder_specific",
+    citation_url: null,
+    notes: "seed demo evidence",
+  };
   return JSON.stringify({
     initiative: {
-      score: 3, evidence: ["shipped OSS"], confidence: 0.7, missing_info: [],
+      score: 3, effective_score: 2, evidence: ["shipped OSS"], confidence: 0.6, missing_info: [],
       reason_higher_not_given: "no public 4/3 evidence",
+      evidence_quality: q, cap_reason: "medium evidence caps score at 2",
+      why_not_higher: "no public 4/3 evidence", why_not_lower: "Founder-specific seed evidence supports it.",
     },
     conceptual_thinking: {
-      score: 2, evidence: ["talks at PgConf"], confidence: 0.6, missing_info: [],
+      score: 2, effective_score: 2, evidence: ["talks at PgConf"], confidence: 0.6, missing_info: [],
       reason_higher_not_given: "limited published systems thinking",
+      evidence_quality: q, cap_reason: null,
+      why_not_higher: "limited published systems thinking", why_not_lower: "Founder-specific seed evidence supports it.",
     },
     influence: {
-      score: 2, evidence: ["small team"], confidence: 0.5, missing_info: [],
+      score: 2, effective_score: 2, evidence: ["small team"], confidence: 0.5, missing_info: [],
       reason_higher_not_given: "no exec influence yet",
+      evidence_quality: q, cap_reason: null,
+      why_not_higher: "no exec influence yet", why_not_lower: "Founder-specific seed evidence supports it.",
     },
     achievement_orientation: {
-      score: 3, evidence: ["delivers"], confidence: 0.7, missing_info: [],
+      score: 3, effective_score: 2, evidence: ["delivers"], confidence: 0.6, missing_info: [],
       reason_higher_not_given: "no comp-wide turnaround",
+      evidence_quality: q, cap_reason: "medium evidence caps score at 2",
+      why_not_higher: "no comp-wide turnaround", why_not_lower: "Founder-specific seed evidence supports it.",
     },
     resilience: {
-      score: 2, evidence: ["bootstrapped"], confidence: 0.5, missing_info: [],
+      score: 2, effective_score: 2, evidence: ["bootstrapped"], confidence: 0.5, missing_info: [],
       reason_higher_not_given: "no major-crisis evidence",
+      evidence_quality: q, cap_reason: null,
+      why_not_higher: "no major-crisis evidence", why_not_lower: "Founder-specific seed evidence supports it.",
     },
   });
 }
@@ -75,8 +103,11 @@ describe("ScorePanel", () => {
     render(<ScorePanel row={makeRow()} />);
     const market = screen.getByTestId("xinrong-market");
     expect(market.textContent).toContain("market");
-    expect(market.textContent).toContain("3/3");
+    expect(market.textContent).toContain("effective 2/3");
     expect(market.textContent).toContain("TAM > $1T");
+    expect(market.textContent).toContain("Seed evidence");
+    expect(market.textContent).toContain("medium");
+    expect(market.textContent).toContain("medium evidence caps score at 2");
   });
 
   it("renders Huawei reason_higher_not_given per quality", () => {
@@ -84,6 +115,8 @@ describe("ScorePanel", () => {
     const init = screen.getByTestId("huawei-initiative");
     expect(init.textContent).toContain("reason_higher_not_given");
     expect(init.textContent).toContain("no public 4/3 evidence");
+    expect(init.textContent).toContain("effective 2/3");
+    expect(init.textContent).toContain("Seed evidence");
   });
 
   it("renders missing_info list and risk_flags with kind + detail", () => {

@@ -1,5 +1,6 @@
 import { openDb, getFlag } from "@worthyfit/db";
-import { HuaweiRubric, XinrongRubric, huaweiSum, xinrongSum } from "@worthyfit/shared";
+import { HuaweiRubric, XinrongRubric, type EvidenceSourceType } from "@worthyfit/shared";
+import { effectiveHuaweiSum, effectiveXinrongSum } from "@worthyfit/scoring";
 import { z } from "zod";
 import { getOrCreateDefaultUserId } from "../onboard/actions";
 import { AppShell } from "../ui/app-shell";
@@ -36,6 +37,21 @@ function safeParse<T>(json: string | null | undefined, schema: z.ZodType<T>): T 
   } catch {
     return null;
   }
+}
+
+function sourceTypes(raw: XinrongRubric | HuaweiRubric | null): EvidenceSourceType[] {
+  if (!raw) return ["missing"];
+  return Object.values(raw).map((dim) => dim.evidence_quality.source_type);
+}
+
+function trustNotice(sources: EvidenceSourceType[]): string | null {
+  if (sources.includes("fixture") || sources.includes("seed")) {
+    return "Demo evidence: seed/fixture scoring is capped until public sources are connected.";
+  }
+  if (sources.includes("missing")) {
+    return "Evidence incomplete: recommendation is capped until missing sources are filled.";
+  }
+  return null;
 }
 
 function readFeedCards(userId: string): FeedCard[] {
@@ -87,11 +103,12 @@ function readFeedCards(userId: string): FeedCard[] {
       effort_recommendation: r.effort_recommendation,
       overall_confidence: r.overall_confidence,
       one_line_reason: reason || "Scored against your confirmed assets.",
-      company_future_sum: xinrong ? xinrongSum(xinrong) : null,
-      founder_quality_sum: huawei ? huaweiSum(huawei) : null,
+      company_future_sum: xinrong ? effectiveXinrongSum(xinrong) : null,
+      founder_quality_sum: huawei ? effectiveHuaweiSum(huawei) : null,
       missing_info: missing,
       risk_flags: risks,
       provenance: ["Fixture", "Seed", "Rule", "AI", ...(missing.length > 0 ? (["Missing"] as const) : [])],
+      trust_notice: trustNotice([...sourceTypes(xinrong), ...sourceTypes(huawei)]),
     };
   });
 }

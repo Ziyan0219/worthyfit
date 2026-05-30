@@ -28,6 +28,7 @@ describe("/feed board", () => {
       company_future_sum: 14,
       founder_quality_sum: 13,
       provenance: ["Fixture", "Seed", "Rule", "AI"],
+      trust_notice: "Demo evidence: seed/fixture scoring is capped until public sources are connected.",
     },
     {
       opportunity_id: "o-low",
@@ -83,6 +84,7 @@ describe("/feed board", () => {
     expect(provenance.textContent).toContain("Fixture");
     expect(provenance.textContent).toContain("Rule");
     expect(provenance.textContent).toContain("Confidence high");
+    expect(card.textContent).toContain("Demo evidence");
   });
 
   it("renders the selected opportunity inspector with Apply Studio disabled", () => {

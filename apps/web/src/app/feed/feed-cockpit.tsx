@@ -20,6 +20,7 @@ export type FeedCard = {
   missing_info?: string[];
   risk_flags?: Array<{ kind: string; detail: string }>;
   provenance?: Array<"AI" | "Fixture" | "Missing" | "Rule" | "Seed" | "User">;
+  trust_notice?: string | null;
 };
 
 const GROUPS: Array<{
@@ -128,6 +129,9 @@ function OpportunityCard({
         {card.company_name} / {card.role_title}
       </strong>
       <span className="wf-feed-card-reason">{card.one_line_reason}</span>
+      {card.trust_notice ? (
+        <span className="wf-feed-card-trust">{card.trust_notice}</span>
+      ) : null}
       <span className="wf-feed-card-meta" data-testid="ai-provenance">
         {defaultProvenance(card)?.map((item) => (
           <ProvenanceBadge key={item} source={item} />
@@ -164,6 +168,7 @@ function SelectedOpportunity({ card }: { card: FeedCard }) {
 
       <section className="wf-inspector-section">
         <h3>Evidence status</h3>
+        {card.trust_notice ? <p>{card.trust_notice}</p> : null}
         <div className="wf-chip-row">
           {missing.length === 0 ? (
             <MissingInfoChip>No missing fields reported</MissingInfoChip>

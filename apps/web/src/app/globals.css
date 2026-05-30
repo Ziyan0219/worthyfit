@@ -388,6 +388,12 @@ textarea:focus-visible {
   line-height: 1.35;
 }
 
+.wf-feed-card-trust {
+  color: var(--wf-watch);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .wf-card-score {
   min-width: 34px;
   height: 24px;
@@ -585,6 +591,16 @@ textarea:focus-visible {
   grid-column: 1 / -1;
   margin: 0;
   color: var(--wf-muted);
+}
+
+.wf-score-trust {
+  justify-self: start;
+  border: 1px solid var(--wf-border);
+  border-radius: var(--wf-radius-sm);
+  background: var(--wf-evidence);
+  color: var(--wf-ink);
+  padding: 2px 6px;
+  font-size: 11px;
 }
 
 .wf-section-score {
