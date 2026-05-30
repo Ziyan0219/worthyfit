@@ -32,19 +32,72 @@ afterEach(() => {
 });
 
 function makeCompanyCache(score100: number, marketScore: 1 | 2 | 3) {
+  const strength = marketScore === 3 ? "strong" : marketScore === 2 ? "medium" : "weak";
+  const dim = {
+    score: marketScore,
+    effective_score: marketScore,
+    evidence: ["e"],
+    confidence: 0.7,
+    missing_info: [],
+    evidence_quality: {
+      source_type: "seed",
+      strength,
+      specificity: "company_specific",
+      citation_url: null,
+      notes: "seed demo evidence",
+    },
+    cap_reason: null,
+    why_not_higher: "No verified public evidence attached.",
+    why_not_lower: "Seed corpus contains dimension-specific evidence.",
+  };
   return JSON.stringify({
     rubric_version: "v0.1.0",
     score_100: score100,
     raw_json: {
-      market: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
-      team: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
-      business_model: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
-      technical_advancement: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
-      cash_flow: { score: marketScore, evidence: ["e"], confidence: 0.7, missing_info: [] },
+      market: dim,
+      team: dim,
+      business_model: dim,
+      technical_advancement: dim,
+      cash_flow: dim,
     },
     evidence: ["e"], confidence: 0.7, missing_info: [],
     prompt_version: "v1", model: "fixture-v1",
     computed_at: new Date().toISOString(), ttl_until: new Date().toISOString(),
+  });
+}
+
+function makeFounderCache() {
+  const q = {
+    score: 2,
+    effective_score: 2,
+    evidence: ["founder evidence"],
+    confidence: 0.7,
+    missing_info: [],
+    reason_higher_not_given: "limited public ceiling evidence",
+    evidence_quality: {
+      source_type: "seed",
+      strength: "medium",
+      specificity: "founder_specific",
+      citation_url: null,
+      notes: "seed demo founder evidence",
+    },
+    cap_reason: null,
+    why_not_higher: "limited public ceiling evidence",
+    why_not_lower: "Seed corpus contains founder-specific evidence.",
+  };
+  const now = new Date().toISOString();
+  return JSON.stringify({
+    rubric_version: "v0.1.0", score_100: 50,
+    raw_json: {
+      initiative: q,
+      conceptual_thinking: q,
+      influence: q,
+      achievement_orientation: q,
+      resilience: q,
+    },
+    evidence: ["x"], confidence: 0.7, missing_info: [],
+    prompt_version: "v1", model: "fixture-v1",
+    computed_at: now, ttl_until: now,
   });
 }
 
@@ -78,12 +131,7 @@ function seedAll() {
     db.$client.prepare(`
       INSERT INTO founders (id, company_id, name, quality_score_cache_json)
       VALUES (?, ?, ?, ?)
-    `).run(`fo-${cid}`, cid, `Founder ${cid}`, JSON.stringify({
-      rubric_version: "v0.1.0", score_100: 60, raw_json: {},
-      evidence: ["x"], confidence: 0.7, missing_info: [],
-      prompt_version: "v1", model: "fixture-v1",
-      computed_at: now, ttl_until: now,
-    }));
+    `).run(`fo-${cid}`, cid, `Founder ${cid}`, makeFounderCache());
   }
 
   const jdParsed = {

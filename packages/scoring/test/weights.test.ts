@@ -7,8 +7,8 @@ describe("scoring constants", () => {
     expect(RUBRIC_VERSION_IN_USE).toBe("v0.1.0");
   });
 
-  it("SCORING_SCHEMA_VERSION is v0.1.0", () => {
-    expect(SCORING_SCHEMA_VERSION).toBe("v0.1.0");
+  it("SCORING_SCHEMA_VERSION is v0.1.1-trust", () => {
+    expect(SCORING_SCHEMA_VERSION).toBe("v0.1.1-trust");
   });
 
   it("WEIGHTS positive coefficients sum to 1.0", () => {

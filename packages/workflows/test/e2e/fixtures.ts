@@ -33,9 +33,35 @@ export function writeAllFixtures(args: {
   riskScoreByRole: Record<string, number>;
 }): void {
   mkdirSync(args.fixDir, { recursive: true });
-  const dim = (s: 1 | 2 | 3, ev: string) => ({ score: s, evidence: [ev], confidence: 0.75, missing_info: [] });
+  const strength = (s: 1 | 2 | 3) => (s === 3 ? "strong" : s === 2 ? "medium" : "weak");
+  const dim = (s: 1 | 2 | 3, ev: string) => ({
+    score: s,
+    effective_score: s,
+    evidence: [ev],
+    confidence: 0.75,
+    missing_info: [],
+    evidence_quality: {
+      source_type: "seed",
+      strength: strength(s),
+      specificity: "company_specific",
+      citation_url: null,
+      notes: "seed demo evidence",
+    },
+    cap_reason: null,
+    why_not_higher: "No verified public evidence attached.",
+    why_not_lower: "Seed corpus contains dimension-specific evidence.",
+  });
   const q = (s: 1 | 2 | 3, ev: string) => ({
-    ...dim(s, ev), reason_higher_not_given: "limited public ceiling evidence",
+    ...dim(s, ev),
+    evidence_quality: {
+      source_type: "seed",
+      strength: strength(s),
+      specificity: "founder_specific",
+      citation_url: null,
+      notes: "seed demo founder evidence",
+    },
+    reason_higher_not_given: "limited public ceiling evidence",
+    why_not_higher: "limited public ceiling evidence",
   });
 
   // company.enrich.strong
