@@ -55,6 +55,52 @@ describe("Xinrong rubric (Company Future)", () => {
       ).toBe(true);
     }
   });
+
+  it("accepts v0.1-A evidence quality metadata and effective score", () => {
+    const parsed = XinrongDimensionScore.parse({
+      score: 3,
+      effective_score: 2,
+      evidence: ["Series B infrastructure company"],
+      confidence: 0.6,
+      missing_info: [],
+      evidence_quality: {
+        source_type: "seed",
+        strength: "medium",
+        specificity: "company_specific",
+        citation_url: null,
+        notes: "seed demo evidence",
+      },
+      cap_reason: "medium evidence caps score at 2",
+      why_not_higher: "No verified public market-size evidence.",
+      why_not_lower: "Company has stage and sector evidence.",
+    });
+
+    expect(parsed.effective_score).toBe(2);
+    expect(parsed.evidence_quality.source_type).toBe("seed");
+    expect(parsed.evidence_quality.strength).toBe("medium");
+    expect(parsed.cap_reason).toContain("medium evidence");
+  });
+
+  it("defaults old v0 Xinrong dimension shape into conservative seed evidence", () => {
+    const parsed = XinrongDimensionScore.parse({
+      score: 2,
+      evidence: ["seed summary"],
+      confidence: 0.7,
+      missing_info: [],
+    });
+
+    expect(parsed.effective_score).toBe(2);
+    expect(parsed.evidence_quality).toEqual({
+      source_type: "seed",
+      strength: "medium",
+      specificity: "generic",
+      citation_url: null,
+      notes: "legacy v0 evidence; treated as seed/demo until upgraded",
+    });
+    expect(parsed.cap_reason).toBeNull();
+    expect(parsed.why_not_higher).toContain("No stronger evidence");
+    expect(parsed.why_not_lower).toContain("Existing evidence supports");
+  });
 });
 
 describe("Huawei rubric (Founder Quality)", () => {
@@ -84,5 +130,21 @@ describe("Huawei rubric (Founder Quality)", () => {
       missing_info: [],
     };
     expect(HuaweiQualityScore.safeParse(missing).success).toBe(false);
+  });
+
+  it("defaults old v0 Huawei quality shape while preserving reason_higher_not_given", () => {
+    const parsed = HuaweiQualityScore.parse({
+      score: 2,
+      evidence: ["founder shipped storage systems"],
+      confidence: 0.7,
+      missing_info: [],
+      reason_higher_not_given: "no evidence of world-class original theory",
+    });
+
+    expect(parsed.effective_score).toBe(2);
+    expect(parsed.evidence_quality.source_type).toBe("seed");
+    expect(parsed.evidence_quality.specificity).toBe("generic");
+    expect(parsed.why_not_higher).toBe("no evidence of world-class original theory");
+    expect(parsed.why_not_lower).toContain("Existing evidence supports");
   });
 });
