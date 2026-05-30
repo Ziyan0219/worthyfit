@@ -54,6 +54,18 @@ describe("companyFutureSubsection", () => {
     });
     expect(r.missing_info).toEqual(["unclear TAM", "no founder bios"]);
   });
+
+  it("normalizes using effective Xinrong score after evidence caps", () => {
+    const r = companyFutureSubsection({
+      market: { ...xinrongDim(3), effective_score: 1 },
+      team: xinrongDim(3),
+      business_model: xinrongDim(3),
+      technical_advancement: xinrongDim(3),
+      cash_flow: xinrongDim(3),
+    });
+
+    expect(r.score_100).toBe(80);
+  });
 });
 
 describe("founderQualitySubsection", () => {
@@ -68,5 +80,17 @@ describe("founderQualitySubsection", () => {
     expect(r.score_100).toBe(50);
     expect(r.evidence.length).toBeGreaterThanOrEqual(5);
     expect(r.confidence).toBeCloseTo(0.7);
+  });
+
+  it("normalizes using effective Huawei score after evidence caps", () => {
+    const r = founderQualitySubsection({
+      initiative: { ...huaweiDim(3), effective_score: 1 },
+      conceptual_thinking: huaweiDim(3),
+      influence: huaweiDim(3),
+      achievement_orientation: huaweiDim(3),
+      resilience: huaweiDim(3),
+    });
+
+    expect(r.score_100).toBe(80);
   });
 });
