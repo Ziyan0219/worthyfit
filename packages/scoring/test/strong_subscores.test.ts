@@ -6,17 +6,39 @@ import {
 
 const xinrongDim = (score: 1 | 2 | 3) => ({
   score,
+  effective_score: score,
   evidence: [`evidence for ${score}`],
   confidence: 0.8,
   missing_info: [],
+  evidence_quality: {
+    source_type: "seed" as const,
+    strength: score === 3 ? "strong" as const : score === 2 ? "medium" as const : "weak" as const,
+    specificity: "company_specific" as const,
+    citation_url: null,
+    notes: "seed demo evidence",
+  },
+  cap_reason: null,
+  why_not_higher: "No verified public evidence.",
+  why_not_lower: "Seed evidence supports this score.",
 });
 
 const huaweiDim = (score: 1 | 2 | 3) => ({
   score,
+  effective_score: score,
   evidence: [`evidence for ${score}`],
   confidence: 0.7,
   missing_info: [],
   reason_higher_not_given: "ceiling rationale",
+  evidence_quality: {
+    source_type: "seed" as const,
+    strength: score === 3 ? "strong" as const : score === 2 ? "medium" as const : "weak" as const,
+    specificity: "founder_specific" as const,
+    citation_url: null,
+    notes: "seed demo founder evidence",
+  },
+  cap_reason: null,
+  why_not_higher: "ceiling rationale",
+  why_not_lower: "Seed evidence supports this score.",
 });
 
 describe("companyFutureSubsection", () => {

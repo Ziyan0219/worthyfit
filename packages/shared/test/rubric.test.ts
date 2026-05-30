@@ -13,12 +13,12 @@ describe("Xinrong rubric (Company Future)", () => {
   });
 
   it("accepts a fully populated rubric and computes 5..15 range conceptually", () => {
-    const dim: XinrongDimensionScore = {
+    const dim: XinrongDimensionScore = XinrongDimensionScore.parse({
       score: 3,
       evidence: ["Public S-1 indicates 1T-level TAM"],
       confidence: 0.8,
       missing_info: [],
-    };
+    });
     const r = XinrongRubric.parse({
       market: dim,
       team: dim,

@@ -9,6 +9,7 @@ import {
 
 const base = {
   score: 3 as const,
+  effective_score: 3 as const,
   evidence: ["specific evidence"],
   confidence: 0.9,
   missing_info: [] as string[],
