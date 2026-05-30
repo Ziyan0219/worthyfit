@@ -30,7 +30,7 @@ const ReasonJson = z.object({
 
 const RiskFlagsJson = z.array(z.object({ kind: z.string(), detail: z.string() }));
 
-function safeParse<T>(json: string | null | undefined, schema: z.ZodType<T>): T | null {
+function safeParse<S extends z.ZodTypeAny>(json: string | null | undefined, schema: S): z.infer<S> | null {
   if (!json) return null;
   try {
     return schema.parse(JSON.parse(json));
