@@ -1,0 +1,7 @@
+[
+  { "id": "ro-anchor-senior", "company_id": "co-anchor", "title": "Senior Distributed Systems Engineer", "jd_text": "We need a senior engineer to own correctness of our storage replication path. Must have 5+ years building distributed databases or storage systems. Required: Go, Raft/Paxos, SQL, deep systems debugging. Nice: prior open-source contributions. Remote-friendly, US time zones." },
+  { "id": "ro-anchor-junior", "company_id": "co-anchor", "title": "Software Engineer, Storage", "jd_text": "Mid-level role on the storage team. Required: backend experience with at least one of Go, Rust, or Java; SQL fluency; comfort reading distributed systems papers. Remote-friendly." },
+  { "id": "ro-mosaic-srep", "company_id": "co-mosaic", "title": "Staff Engineer, Observability", "jd_text": "Lead the design of our tracing data plane. Required: distributed systems background, 7+ years, strong systems engineering. Required: deep TypeScript and Postgres. Remote ok." },
+  { "id": "ro-leverage-be", "company_id": "co-leverage", "title": "Backend Engineer", "jd_text": "Build the GPU-allocation API. Required: Python or Go, REST APIs, basic distributed systems. Onsite SF only. Visa sponsorship not available." },
+  { "id": "ro-tinker-fs", "company_id": "co-tinker", "title": "Full-Stack Engineer", "jd_text": "Ship features across our consumer apps. Required: Node.js, React, TypeScript, SQL. Bonus: design sense. Remote ok." }
+]

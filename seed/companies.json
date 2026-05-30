@@ -1,0 +1,6 @@
+[
+  { "id": "co-anchor", "name": "Anchor AI", "website": "https://anchor.ai", "stage": "Series B", "sector": "infrastructure", "summary": "Anchor builds the storage layer for production AI systems." },
+  { "id": "co-mosaic", "name": "Mosaic Labs", "website": "https://mosaic.dev", "stage": "Series A", "sector": "developer-tools", "summary": "Mosaic is a debugger for distributed systems." },
+  { "id": "co-leverage", "name": "Leverage Compute", "website": "https://leverage.io", "stage": "Seed", "sector": "infrastructure", "summary": "Leverage offers cheap GPU spot capacity." },
+  { "id": "co-tinker", "name": "Tinker Studios", "website": "https://tinker.studio", "stage": "Bootstrapped", "sector": "consumer", "summary": "Tinker is a small consumer apps shop." }
+]

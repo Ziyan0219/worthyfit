@@ -1,0 +1,42 @@
+{
+  "name": "@worthyfit/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:safety": "pnpm --dir ../.. --filter @worthyfit/workflows test -- --run test/safety/no_fabrication.test.ts test/safety/no_send_button.test.ts test/safety/xinrong_threshold.test.ts && playwright test e2e/safety.spec.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "15.0.0",
+    "react": "19.0.0-rc-66855b96-20241106",
+    "react-dom": "19.0.0-rc-66855b96-20241106",
+    "@worthyfit/shared": "workspace:*",
+    "@worthyfit/db": "workspace:*",
+    "@worthyfit/ai": "workspace:*",
+    "@worthyfit/scoring": "workspace:*",
+    "@worthyfit/workflows": "workspace:*",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "typescript": "5.5.4",
+    "@types/node": "20.16.10",
+    "@types/react": "18.3.10",
+    "@types/react-dom": "18.3.0",
+    "@playwright/test": "1.47.2",
+    "vitest": "2.1.1",
+    "jsdom": "25.0.1",
+    "@testing-library/react": "16.0.1",
+    "@testing-library/dom": "10.4.0",
+    "@testing-library/jest-dom": "6.5.0",
+    "@vitejs/plugin-react": "4.3.2",
+    "drizzle-orm": "0.34.0",
+    "better-sqlite3": "11.3.0"
+  }
+}
