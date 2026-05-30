@@ -6,7 +6,7 @@ import {
   SchemaValidationError,
   WorthyfitError,
 } from "@worthyfit/shared";
-import { founderQualitySubsection } from "@worthyfit/scoring";
+import { capHuaweiRubric, founderQualitySubsection } from "@worthyfit/scoring";
 import { openDb } from "@worthyfit/db";
 import type { Router } from "@worthyfit/ai";
 import type { StepDefinition } from "../step.js";
@@ -77,14 +77,15 @@ export function founderEnrichStrongStep(deps: { router: Router }): StepDefinitio
       if (!parsed.success) {
         throw new SchemaValidationError(`founder.enrich.strong output not Huawei: ${parsed.error.message}`);
       }
-      const subsec = founderQualitySubsection(parsed.data);
+      const capped = capHuaweiRubric(parsed.data);
+      const subsec = founderQualitySubsection(capped);
 
       const now = new Date();
       const ttl = new Date(now.getTime() + CACHE_TTL_DAYS * 86_400_000);
       const cache = {
         rubric_version: RUBRIC_VERSION,
         score_100: subsec.score_100,
-        raw_json: parsed.data,
+        raw_json: capped,
         evidence: subsec.evidence,
         confidence: subsec.confidence,
         missing_info: subsec.missing_info,

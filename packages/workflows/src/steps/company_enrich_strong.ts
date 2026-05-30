@@ -6,7 +6,7 @@ import {
   SchemaValidationError,
   WorthyfitError,
 } from "@worthyfit/shared";
-import { companyFutureSubsection } from "@worthyfit/scoring";
+import { capXinrongRubric, companyFutureSubsection } from "@worthyfit/scoring";
 import { openDb } from "@worthyfit/db";
 import type { Router } from "@worthyfit/ai";
 import type { StepDefinition } from "../step.js";
@@ -68,14 +68,15 @@ export function companyEnrichStrongStep(deps: { router: Router }): StepDefinitio
       if (!parsed.success) {
         throw new SchemaValidationError(`company.enrich.strong output not Xinrong: ${parsed.error.message}`);
       }
-      const subsec = companyFutureSubsection(parsed.data);
+      const capped = capXinrongRubric(parsed.data);
+      const subsec = companyFutureSubsection(capped);
 
       const now = new Date();
       const ttl = new Date(now.getTime() + CACHE_TTL_DAYS * 86_400_000);
       const cache = {
         rubric_version: RUBRIC_VERSION,
         score_100: subsec.score_100,
-        raw_json: parsed.data,
+        raw_json: capped,
         evidence: subsec.evidence,
         confidence: subsec.confidence,
         missing_info: subsec.missing_info,

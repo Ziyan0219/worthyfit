@@ -24,7 +24,22 @@ afterEach(() => {
   rmSync(fixDir, { recursive: true, force: true });
 });
 
-const dim3 = { score: 3, evidence: ["public S-1 signals trillion-scale TAM"], confidence: 0.8, missing_info: [] };
+const dim3 = {
+  score: 3,
+  evidence: ["public S-1 signals trillion-scale TAM"],
+  confidence: 0.8,
+  missing_info: [],
+  evidence_quality: {
+    source_type: "seed",
+    strength: "medium",
+    specificity: "company_specific",
+    citation_url: null,
+    notes: "seed demo evidence",
+  },
+  cap_reason: null,
+  why_not_higher: "No verified public citation.",
+  why_not_lower: "Specific seed evidence supports the score.",
+};
 
 function seedCompany(id: string) {
   openDb({ path: dbPath }).$client.prepare(`
@@ -54,7 +69,7 @@ function buildRouter() {
 }
 
 describe("company.enrich.strong step", () => {
-  it("writes companies.future_score_cache_json with rubric + score_100 + evidence", async () => {
+  it("writes companies.future_score_cache_json with capped rubric diagnostics", async () => {
     seedCompany("co-1");
     writeFixture({
       name: "Anchor AI", website: "https://anchor.ai", stage: "Series B",
@@ -68,14 +83,18 @@ describe("company.enrich.strong step", () => {
       input: { company_id: "co-1" },
       request_id: randomUUID(),
     });
-    expect((r.output as { score_100: number }).score_100).toBe(100);
+    expect((r.output as { score_100: number }).score_100).toBe(50);
 
     const row = openDb({ path: dbPath }).$client
       .prepare("SELECT future_score_cache_json FROM companies WHERE id = ?")
       .get("co-1") as { future_score_cache_json: string };
     const cache = JSON.parse(row.future_score_cache_json);
     expect(cache.rubric_version).toBe("v0.1.0");
-    expect(cache.score_100).toBe(100);
+    expect(cache.score_100).toBe(50);
+    expect(cache.raw_json.market.score).toBe(3);
+    expect(cache.raw_json.market.effective_score).toBe(2);
+    expect(cache.raw_json.market.evidence_quality.source_type).toBe("seed");
+    expect(cache.raw_json.market.cap_reason).toContain("medium evidence caps score at 2");
     expect(cache.evidence.length).toBeGreaterThan(0);
     expect(cache.prompt_version).toBe("v1");
   });

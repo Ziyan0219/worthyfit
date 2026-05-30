@@ -2,14 +2,21 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   CareerAssetProfile,
+  HuaweiRubric,
   XinrongRubric,
   SchemaValidationError,
   WorthyfitError,
   RUBRIC_VERSION,
+  type EvidenceSourceType,
   type OpportunityScoreSubsection,
 } from "@worthyfit/shared";
 import {
+  capHuaweiRubric,
+  capOverallConfidenceByEvidence,
+  capXinrongRubric,
   companyFutureSubsection,
+  effectiveXinrongSum,
+  founderQualitySubsection,
   roleFitSubsection,
   userDifferentiationSubsection,
   applicationLeverageSubsection,
@@ -45,6 +52,18 @@ const SubsecSchema = z.object({
   evidence: z.array(z.string()),
   confidence: z.number().min(0).max(1),
 });
+
+function dominantSourceType(sources: EvidenceSourceType[]): EvidenceSourceType {
+  if (sources.length === 0) return "missing";
+  if (sources.includes("fixture")) return "fixture";
+  if (sources.every((s) => s === "seed")) return "seed";
+  if (sources.includes("missing")) return "missing";
+  if (sources.includes("model_inference")) return "model_inference";
+  if (sources.includes("verified_public")) return "verified_public";
+  if (sources.includes("public_url")) return "public_url";
+  if (sources.includes("user")) return "user";
+  return sources[0] ?? "missing";
+}
 
 export function opportunityScoreStep(deps: { router: Router }): StepDefinition<OpportunityScoreInput, OpportunityScoreOutput> {
   return {
@@ -92,16 +111,22 @@ export function opportunityScoreStep(deps: { router: Router }): StepDefinition<O
       let companyFuture: OpportunityScoreSubsection | null = null;
       let companyFutureRaw: z.infer<typeof XinrongRubric> | null = null;
       let companyFutureSum: number | null = null;
+      let companyEvidenceSource: EvidenceSourceType = "missing";
       const missingInfoTotal: string[] = [];
       if (company.future_score_cache_json) {
         const cache = JSON.parse(company.future_score_cache_json);
         const parsed = XinrongRubric.safeParse(cache.raw_json);
         if (parsed.success) {
-          companyFutureRaw = parsed.data;
-          companyFuture = companyFutureSubsection(parsed.data);
-          companyFutureSum =
-            parsed.data.market.score + parsed.data.team.score + parsed.data.business_model.score +
-            parsed.data.technical_advancement.score + parsed.data.cash_flow.score;
+          companyFutureRaw = capXinrongRubric(parsed.data);
+          companyFuture = companyFutureSubsection(companyFutureRaw);
+          companyFutureSum = effectiveXinrongSum(companyFutureRaw);
+          companyEvidenceSource = dominantSourceType([
+            companyFutureRaw.market.evidence_quality.source_type,
+            companyFutureRaw.team.evidence_quality.source_type,
+            companyFutureRaw.business_model.evidence_quality.source_type,
+            companyFutureRaw.technical_advancement.evidence_quality.source_type,
+            companyFutureRaw.cash_flow.evidence_quality.source_type,
+          ]);
         } else {
           missingInfoTotal.push("company_strong_cache_invalid");
         }
@@ -110,16 +135,24 @@ export function opportunityScoreStep(deps: { router: Router }): StepDefinition<O
       }
 
       let founderQuality: OpportunityScoreSubsection | null = null;
-      let founderQualityRaw: unknown = null;
+      let founderQualityRaw: z.infer<typeof HuaweiRubric> | null = null;
+      let founderEvidenceSource: EvidenceSourceType = "missing";
       if (founder?.quality_score_cache_json) {
         const cache = JSON.parse(founder.quality_score_cache_json);
-        founderQualityRaw = cache.raw_json;
-        founderQuality = {
-          score_100: cache.score_100,
-          evidence: cache.evidence,
-          confidence: cache.confidence,
-          missing_info: cache.missing_info,
-        };
+        const parsed = HuaweiRubric.safeParse(cache.raw_json);
+        if (parsed.success) {
+          founderQualityRaw = capHuaweiRubric(parsed.data);
+          founderQuality = founderQualitySubsection(founderQualityRaw);
+          founderEvidenceSource = dominantSourceType([
+            founderQualityRaw.initiative.evidence_quality.source_type,
+            founderQualityRaw.conceptual_thinking.evidence_quality.source_type,
+            founderQualityRaw.influence.evidence_quality.source_type,
+            founderQualityRaw.achievement_orientation.evidence_quality.source_type,
+            founderQualityRaw.resilience.evidence_quality.source_type,
+          ]);
+        } else {
+          missingInfoTotal.push("founder_strong_cache_invalid");
+        }
       } else {
         missingInfoTotal.push("founder_strong_score_pending");
       }
@@ -229,9 +262,19 @@ export function opportunityScoreStep(deps: { router: Router }): StepDefinition<O
         applicationLeverage: appLev,
         riskPenalty,
       };
-      const oc = overallConfidence(subs);
+      const rawOverallConfidence = overallConfidence(subs);
+      const oc = capOverallConfidenceByEvidence(rawOverallConfidence, {
+        company_evidence_source: companyEvidenceSource,
+        founder_evidence_source: founderEvidenceSource,
+      });
       const mre = missingRequiredEvidence(subs);
       const fs = finalScore(subs);
+      const strongCompanyAndRoleEvidence =
+        companyEvidenceSource !== "fixture" &&
+        companyEvidenceSource !== "seed" &&
+        companyEvidenceSource !== "missing" &&
+        roleFit.confidence >= 0.7 &&
+        roleFit.evidence.length > 0;
       const er = effortRouter({
         final_score: fs,
         overall_confidence: oc,
@@ -240,6 +283,10 @@ export function opportunityScoreStep(deps: { router: Router }): StepDefinition<O
         has_dealbreaker: hasDealbreaker,
         dealbreaker_skip_not_watch: true,
         missing_required_evidence: mre,
+        company_evidence_source: companyEvidenceSource,
+        founder_evidence_source: founderEvidenceSource,
+        founder_required_evidence_missing: founderQuality === null,
+        strong_company_and_role_evidence: strongCompanyAndRoleEvidence,
       });
 
       const existingOpp = db.$client
