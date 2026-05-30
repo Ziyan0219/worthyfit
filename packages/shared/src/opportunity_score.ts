@@ -20,6 +20,7 @@ export const RiskFlag = z.object({
     "low_overall_confidence",
     "dealbreaker",
     "ai_failure",
+    "founder_required_evidence_missing",
   ]),
   detail: z.string(),
 });

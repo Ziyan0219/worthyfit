@@ -1,4 +1,5 @@
 import type { OpportunityScoreSubsection } from "@worthyfit/shared";
+import type { EvidenceSourceType } from "@worthyfit/shared";
 import { WEIGHTS } from "./weights.js";
 
 export const REQUIRED_SECTIONS = ["companyFuture", "roleFit"] as const;
@@ -23,6 +24,28 @@ export function overallConfidence(s: SubsectionMap): number {
     WEIGHTS.applicationLeverage * c(s.applicationLeverage) +
     WEIGHTS.riskPenalty * c(s.riskPenalty)
   );
+}
+
+export type OverallConfidenceEvidenceCaps = {
+  company_evidence_source?: EvidenceSourceType;
+  founder_evidence_source?: EvidenceSourceType;
+};
+
+export function capOverallConfidenceByEvidence(
+  confidence: number,
+  caps: OverallConfidenceEvidenceCaps = {},
+): number {
+  let cap = 1;
+  if (caps.company_evidence_source === "fixture" || caps.company_evidence_source === "missing") {
+    cap = Math.min(cap, 0.5);
+  }
+  if (caps.company_evidence_source === "seed") {
+    cap = Math.min(cap, 0.6);
+  }
+  if (caps.founder_evidence_source === "seed") {
+    cap = Math.min(cap, 0.7);
+  }
+  return Math.min(confidence, cap);
 }
 
 export function missingRequiredEvidence(s: SubsectionMap): boolean {

@@ -107,4 +107,38 @@ describe("effortRouter", () => {
     expect(r.risk_flags.map((f) => f.kind)).not.toContain("xinrong_sum_lt_9");
     expect(r.effort_recommendation).toBe("deep_apply");
   });
+
+  it("missing founder evidence caps at watch by default", () => {
+    const r = effortRouter({
+      ...base,
+      founder_evidence_source: "missing",
+      founder_required_evidence_missing: true,
+    });
+
+    expect(r.effort_recommendation).toBe("watch");
+    expect(r.risk_flags.map((f) => f.kind)).toContain("founder_required_evidence_missing");
+  });
+
+  it("missing founder evidence caps at low_cost_apply when company and role evidence are strong", () => {
+    const r = effortRouter({
+      ...base,
+      founder_evidence_source: "missing",
+      founder_required_evidence_missing: true,
+      strong_company_and_role_evidence: true,
+    });
+
+    expect(r.effort_recommendation).toBe("low_cost_apply");
+    expect(r.risk_flags.map((f) => f.kind)).toContain("founder_required_evidence_missing");
+  });
+
+  it("requires capped Xinrong sum >= 12 for deep_apply", () => {
+    const r = effortRouter({
+      ...base,
+      company_future_sum: 11,
+      final_score: 95,
+      overall_confidence: 0.9,
+    });
+
+    expect(r.effort_recommendation).toBe("watch");
+  });
 });

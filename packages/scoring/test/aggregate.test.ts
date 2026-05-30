@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   overallConfidence,
+  capOverallConfidenceByEvidence,
   missingRequiredEvidence,
   REQUIRED_SECTIONS,
 } from "../src/aggregate.js";
@@ -35,6 +36,30 @@ describe("overallConfidence", () => {
       riskPenalty: sub(30, 1.0),
     });
     expect(c).toBeCloseTo(0.80, 3);
+  });
+
+  it("caps overall confidence for seed-only company evidence", () => {
+    expect(
+      capOverallConfidenceByEvidence(0.9, {
+        company_evidence_source: "seed",
+        founder_evidence_source: "seed",
+      }),
+    ).toBe(0.6);
+  });
+
+  it("caps overall confidence for fixture or missing required company evidence", () => {
+    expect(
+      capOverallConfidenceByEvidence(0.9, {
+        company_evidence_source: "fixture",
+        founder_evidence_source: "seed",
+      }),
+    ).toBe(0.5);
+    expect(
+      capOverallConfidenceByEvidence(0.9, {
+        company_evidence_source: "missing",
+        founder_evidence_source: "seed",
+      }),
+    ).toBe(0.5);
   });
 });
 

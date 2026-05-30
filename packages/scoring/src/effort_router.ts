@@ -1,4 +1,5 @@
 import {
+  type EvidenceSourceType,
   type EffortRecommendation,
   type RiskFlag,
   effortRank,
@@ -20,6 +21,10 @@ export type EffortRouterInput = {
   has_dealbreaker: boolean;
   dealbreaker_skip_not_watch: boolean;
   missing_required_evidence: boolean;
+  company_evidence_source?: EvidenceSourceType;
+  founder_evidence_source?: EvidenceSourceType;
+  founder_required_evidence_missing?: boolean;
+  strong_company_and_role_evidence?: boolean;
 };
 
 export type EffortRouterResult = {
@@ -50,6 +55,15 @@ export function effortRouter(i: EffortRouterInput): EffortRouterResult {
   if (i.missing_required_evidence) {
     cap = minEffort(cap, "watch");
     flags.push({ kind: "missing_required_evidence", detail: "a required-section evidence list is empty" });
+  }
+
+  if (i.founder_required_evidence_missing || i.founder_evidence_source === "missing") {
+    const founderCap = i.strong_company_and_role_evidence ? "low_cost_apply" : "watch";
+    cap = minEffort(cap, founderCap);
+    flags.push({
+      kind: "founder_required_evidence_missing",
+      detail: `founder evidence missing; cap=${founderCap}`,
+    });
   }
 
   if (i.risk_penalty_score_100 >= 80) {
